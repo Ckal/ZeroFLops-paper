@@ -54,10 +54,10 @@ much to trust each expert.
 
 | file | what it is | size | sha256 |
 |---|---|---|---|
-| `enwik8_gold_best.pt` | **gold** — the round-10 baseline this line grew out of. 27.2 M params, 8 layers, d=512, ctx=512, 800k steps, val **1.0347** | 104 MB | `8a86371854487d3cda490503f1834c90ac209839838bffe66559a1897a689b65` |
-| `enwik8_silver_best.pt` | **silver** — same shape as gold but trained against the `ab_word6` table (400k steps, val 1.0489) | 104 MB | `314ffd92420c1cf234b3bf52bc1b175be88ed52c9611e222f07e1b39d4c71786` |
-| `enwik8_gold_table_ab_w6lm1_hard.pt` | the **hard table** used by gold, platinum and the r17 runs (w6lm1 configuration) | 3.8 GB | `4102b773967d67c44550339906a6a75427fb33b169fd2b91f1c734595d6bb208` |
-| `enwik8_gold_library_ab_w6lm1_hard_lib.pt` | the **related-articles library** that goes with the w6lm1 table (used by the platinum / r17 `plat` configuration) | 86 MB | `99eae166b0171356811b355418ab45f82cb4e09478d50aafe09eb6f6d2d5f83f` |
+| `enwik8_gold_best.pt` | **gold** — the round-10 baseline this line grew out of. 27.2 M params, 8 layers, d=512, ctx=512, 800k steps, val **1.0347** | 109 MB | `8a86371854487d3cda490503f1834c90ac209839838bffe66559a1897a689b65` |
+| `enwik8_silver_best.pt` | **silver** — same shape as gold but trained against the `ab_word6` table (400k steps, val 1.0489) | 109 MB | `314ffd92420c1cf234b3bf52bc1b175be88ed52c9611e222f07e1b39d4c71786` |
+| `enwik8_gold_table_ab_w6lm1_hard.pt` | the **hard table** used by gold, platinum and the r17 runs (w6lm1 configuration) | 3.96 GB | `4102b773967d67c44550339906a6a75427fb33b169fd2b91f1c734595d6bb208` |
+| `enwik8_gold_library_ab_w6lm1_hard_lib.pt` | the **related-articles library** that goes with the w6lm1 table (used by the platinum / r17 `plat` configuration) | 90 MB | `99eae166b0171356811b355418ab45f82cb4e09478d50aafe09eb6f6d2d5f83f` |
 
 `enwik8_gold_best.pt` stores `hard_path = ab_w6lm1_hard.pt` and resolves it
 relative to the checkpoint's own directory. Download
@@ -71,9 +71,9 @@ and compare directly.
 
 | file | what it is | size | sha256 |
 |---|---|---|---|
-| `r17/r17_base_s0_best.pt` | base — 27.2 M, no wide MLP, no related articles. val **1.0762** | 104 MB | `16e057315896fcb55fff8de049aa70db9fa34b5789cc12769638e7c4e83f918d` |
-| `r17/r17_wide25_s0_best.pt` | `--wide_mlp 2.5` — 52.4 M. val **1.0552** | 200 MB | `df9e0fa8a1a8ceb6188a441d4ef81559f3611105cdfb4ef21d9d9427aaf118c6` |
-| `r17/r17_plat_s0_best.pt` | the full platinum recipe — 37.7 M, wide MLP 1.6 + intent annealing + related articles + age channel. val **1.0534** | 144 MB | `96bab6c80c39c13d14024ffd402f0edc111c445bb98b2bba0ce8d2e9960456ec` |
+| `r17/r17_base_s0_best.pt` | base — 27.2 M, no wide MLP, no related articles. val **1.0762** | 109 MB | `16e057315896fcb55fff8de049aa70db9fa34b5789cc12769638e7c4e83f918d` |
+| `r17/r17_wide25_s0_best.pt` | `--wide_mlp 2.5` — 52.4 M. val **1.0552** | 209 MB | `df9e0fa8a1a8ceb6188a441d4ef81559f3611105cdfb4ef21d9d9427aaf118c6` |
+| `r17/r17_plat_s0_best.pt` | the full platinum recipe — 37.7 M, wide MLP 1.6 + intent annealing + related articles + age channel. val **1.0534** | 151 MB | `96bab6c80c39c13d14024ffd402f0edc111c445bb98b2bba0ce8d2e9960456ec` |
 
 ### The two-hop world
 
@@ -84,11 +84,11 @@ countries. A fact lives only in the memory; answering it takes two hops
 
 | file | what it is | size | sha256 |
 |---|---|---|---|
-| `twohop/th2_base_s0_best.pt` | two-hop model, no related-article library | 14 MB | `7c25607202ca2d7aa6fc9f40995646368463940f4fd56232f3479563bdb7f89e` |
-| `twohop/th2_related_s0_best.pt` | two-hop model **with** the related-article library | 15 MB | `2e662224caa05aab847d0342dbd43e074df85c14a1f11dcce9c60e3d44148ab2` |
+| `twohop/th2_base_s0_best.pt` | two-hop model, no related-article library | 15 MB | `7c25607202ca2d7aa6fc9f40995646368463940f4fd56232f3479563bdb7f89e` |
+| `twohop/th2_related_s0_best.pt` | two-hop model **with** the related-article library | 15 MB | `b927ef86eae340ac494c0c08995a1e95d94f483c2705cf1856c93677c58d98d0` |
 | `twohop/th2_related4_s0_best.pt` | two-hop model with 4 related articles per entity | 15 MB | `2e662224caa05aab847d0342dbd43e074df85c14a1f11dcce9c60e3d44148ab2` |
-| `twohop/ab_thmem_hard.pt` | the two-hop hard table | 40 MB | `714e390dbe0ae18d88e3bf12282be40906263bf910d84f7f3536e7efbb03853b` |
-| `twohop/memory_lib.pt` | the two-hop related-article library | 1.4 MB | `77718300d047543ae69db84699ccc56e302ae0bf98d14705491321d4f10455f4` |
+| `twohop/ab_thmem_hard.pt` | the two-hop hard table | 42 MB | `714e390dbe0ae18d88e3bf12282be40906263bf910d84f7f3536e7efbb03853b` |
+| `twohop/memory_lib.pt` | the two-hop related-article library | 1 MB | `77718300d047543ae69db84699ccc56e302ae0bf98d14705491321d4f10455f4` |
 | `twohop/memory.txt` | the facts themselves | 1.3 MB | — |
 | `twohop/test.json` | the two-hop test set | 0.4 MB | — |
 | `twohop/test.txt` | the two-hop test text | 2.6 MB | — |
@@ -100,7 +100,7 @@ through h4 chains over a synthetic book, plus the redirect and edit variants.
 
 | file | what it is | size | sha256 |
 |---|---|---|---|
-| `think/thm_base_s0_best.pt` | think-world base model | 14 MB | `f1535f3f1ece563127eac86598dd8466d587816710960e7895e91af8a0e09482` |
+| `think/thm_base_s0_best.pt` | think-world base model | 15 MB | `f1535f3f1ece563127eac86598dd8466d587816710960e7895e91af8a0e09482` |
 | `think/think2m_related_s0_best.pt` | think-world with the related-article library | 15 MB | `27e12e875d99b2464969446ce4f15086a135bfcb69215c10765a890bbf7c0e5e` |
 | `think/think2b_base_s0_best.pt` | think-world, base configuration | 14 MB | `417cfb9de644f25cc1b5f38ca4c528c18346399882bfadaf3ccac769e8be3eb6` |
 
@@ -209,8 +209,18 @@ Scored on `twohop/test.json`, at the last character of the answer:
 
 | model | h1 (1 hop) | h2 (2 hops) | h2b (bridge) |
 |---|---|---|---|
-| `th2_alone` | 0.075 BPC / 89.8% | — | — |
-| `th2_related4` | — | **0.075 BPC / 89.8%** | **0.040 BPC / 92.7%** |
+| `th2_alone` (no library) | 1.614 BPC / 0.0% | 0.842 BPC / 1.7% *(chance)* | 0.824 BPC / 2.7% |
+| `th2_base` (no library) | 0.280 BPC / 66.7% | 0.842 BPC / 1.3% *(chance)* | 0.604 BPC / 23.8% |
+| `th2_related` (library) | 0.116 BPC / 92.5% | 0.146 BPC / 84.5% | 0.126 BPC / 85.2% |
+| `th2_related4` (4 articles) | 0.108 BPC / 91.3% | **0.075 BPC / 89.8%** | **0.040 BPC / 92.7%** |
+
+`right` = every byte of the answer was the model's first choice; `1st` = only the
+first letter was. Chance for a country is 1.7%.
+
+The library is what unlocks the second hop: without it both models sit at chance
+on the 2-hop question (1.3–1.7%) no matter how well they do on one hop, while
+the two library models answer 84.5% and 89.8% correctly. Four related articles
+per entity push the bridge question from 0.126 to 0.040 BPC.
 
 These numbers are deterministic and reproduce exactly from the published
 checkpoints and the published corpora.
