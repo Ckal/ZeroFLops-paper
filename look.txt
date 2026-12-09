@@ -1,0 +1,12 @@
+# LOOK - analysis on models you already have (runs alongside platinum; slows it a little, that is fine)
+
+# 1. Did the shape stay after the intention head stopped pulling? (ira_anneal: pull gone at step 8000)
+#    Compare the workspace of the annealed model before/after with base at the same steps.
+python workspace.py --feat runs\r14_ira_anneal_s0_step4000.pt runs\r14_ira_anneal_s0_step8000.pt runs\r14_ira_anneal_s0_step20000.pt runs\r14_base_s0_step4000.pt runs\r14_base_s0_step20000.pt --out ws_anneal
+
+# 2. Did the asking gate open at all? (it starts at exactly zero; a clearly non-zero size = it is used)
+python -c "import torch; s=torch.load('runs/r14_ira_ask_s0_best.pt', weights_only=False)['model']; [print(k, round(v.float().norm().item(), 3)) for k, v in s.items() if 'ask_in' in k or 'intent_head' in k or k.endswith('extra.weight')]"
+
+# 3. The consolidation results: paste the end of these files
+#    runs\now\consolidation_100000.txt  runs\now\consolidation_400000.txt  runs\now\consolidation_best.txt
+#    (and runs\knowledge\<model>\results*.md if they point there)

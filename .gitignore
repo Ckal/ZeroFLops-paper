@@ -65,8 +65,23 @@ data/enwik8.zip
 data/enwik8.train
 data/enwik8.valid
 data/enwik8.test
+data/enwik8.train.rev
+data/enwik9
+data/enwik9.zip
 data/smollm_subset_*.txt
 data/corpus_c4_bytes.txt
+
+# The synthetic corpora are byte-for-byte reproducible from the generators in
+# this repo (same seed -> same bytes), so they are regenerated rather than
+# committed:
+#   data/twohop   python twohop.py make --out data/twohop --seed 0
+#   data/think    python thinkworld.py make --out data/think
+#   data/think2   python thinkworld.py make --out data/think2
+#   data/knowledge  python knowledge_test.py
+data/twohop/
+data/think/
+data/think2/
+data/knowledge/
 
 # Trained LM checkpoints are large (150 MB - 1.1 GB each). The paper ships the
 # measured numbers and the scripts; the weights live on Hugging Face.

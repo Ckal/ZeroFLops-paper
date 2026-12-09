@@ -1,0 +1,14 @@
+# twohop.py: facts only in the memory. Score with:
+#   python twohop.py score --feat runs/th_alone_s0_best.pt runs/th_base_s0_best.pt runs/th_related_s0_best.pt runs/th_related4_s0_best.pt
+# ('base' = the tables only; ab.py compares every line with it)
+@common --data /tmp/tw_check/train.txt --val_file /tmp/tw_check/valid.txt --foreign_tables 1 --lib_path /tmp/tw_check/memory_lib.pt --d 256 --layers 4 --heads 4 --ctx 256 --batch 32 --steps 8000 --lr 0.002 --warmup 500 --dropout 0.1 --rope --arch modern --eval_every 1000 --patience 0 --sample 0 --mtp 2 --ema 0.999 --wd_skip_1d 1 --final_eval_windows 256
+
+@tables thmem --data /tmp/tw_check/memory.txt --val_file /tmp/tw_check/valid.txt --words --fine_classes --cache --order 6 --long_min 1
+
+# no memory: group B cannot be known
+alone    | -     | 
+# the tables only: 'Zorbin lives in' -> the city (one hop); the country has no table context
+base     | thmem | --hard_feature --words --cache --cache_keep 8 --doc_hist 1024 --cache_orders 2,3,4,6,8,12 --inject 3,4 --inject_mode gate --gate_pos 1 --out_mix 1 --senses 1 --related_min 64
+# + related articles: Zorbin's own page and his city's page can be found by his name
+related  | thmem | --hard_feature --words --cache --cache_keep 8 --doc_hist 1024 --cache_orders 2,3,4,6,8,12 --inject 3,4 --inject_mode gate --gate_pos 1 --out_mix 1 --senses 1 --related_min 64 --related 2 --related_bytes 1024
+related4 | thmem | --hard_feature --words --cache --cache_keep 8 --doc_hist 1024 --cache_orders 2,3,4,6,8,12 --inject 3,4 --inject_mode gate --gate_pos 1 --out_mix 1 --senses 1 --related_min 64 --related 4 --related_bytes 1024

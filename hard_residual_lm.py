@@ -84,7 +84,7 @@ SAME trained transformer with them (validation text is removed from --data):
       --load_hard runs/hard_big_hard.pt --init runs/big_feat_best.pt --d 512 --layers 8 \
       --heads 8 --steps 5000 --lr 2e-4 --warmup 100 --patience 0 --tag ft_big
 """
-import argparse, csv, glob, hashlib, json, math, os, re, shutil, sys, time
+import argparse, random, types, csv, glob, hashlib, json, math, os, re, shutil, sys, time
 from collections import Counter
 
 import numpy as np
@@ -306,6 +306,43 @@ def cooc_vectors(data, vocab, n_ctx=500, dim=100, chunk=1 << 24):
 
 
 @torch.no_grad()
+def wide_vectors(data, vocab, device, seg=2048, n_ctx=2000, skip=100, dim=100):
+    """Word vectors for MEANING, from the corpus itself: which content words occur
+    in the same stretch of --seg bytes (PPMI + SVD). Neighbour words (cooc_vectors)
+    give classes that behave like word types; stretches give topics."""
+    idx = {w: i for i, w in enumerate(vocab)}
+    V, K = len(vocab), min(n_ctx, len(vocab) - skip)
+    raw = data.tobytes().lower()
+    ids, segs = [], []
+    for m in WORD_RE.finditer(raw):
+        i = idx.get(m.group(), -1)
+        if i >= 0:
+            ids.append(i)
+            segs.append(m.start() // seg)
+    ids, segs = np.array(ids, dtype=np.int64), np.array(segs, dtype=np.int64)
+    pairs = np.unique(segs * V + ids)
+    ps, pw = pairs // V, pairs % V
+    n_seg = int(ps.max()) + 1
+    M = torch.zeros(V, K, device=device)
+    dt = torch.float16 if str(device).startswith("cuda") else torch.float32
+    step = 1024
+    for lo in range(0, n_seg, step):
+        m = (ps >= lo) & (ps < lo + step)
+        D = torch.zeros(step, V, device=device, dtype=dt)
+        D[torch.from_numpy(ps[m] - lo).to(device), torch.from_numpy(pw[m]).to(device)] = 1
+        M += (D.t() @ D[:, skip:skip + K]).float()
+        del D
+    M = M.cpu()
+    M[torch.arange(skip, skip + K), torch.arange(K)] = 0           # a word is not its own context
+    tot = M.sum()
+    row = M.sum(1, keepdim=True).clamp(min=1)
+    colsum = M.sum(0, keepdim=True).clamp(min=1)
+    ppmi = torch.log((M * tot / (row * colsum)).clamp(min=1e-12)).clamp(min=0) * (M > 0)
+    U, S, _ = torch.svd_lowrank(ppmi, q=min(dim, K - 1), niter=4)
+    return U * S
+
+
+@torch.no_grad()
 def embed_vectors(vocab, model_name, device, batch=512):
     """Word vectors from an existing model, mean-pooled over the word's tokens:
     any Hugging Face encoder (e.g. sentence-transformers/all-MiniLM-L6-v2) or a
@@ -357,6 +394,52 @@ def word_vectors(train, vocab, args, device):
     return torch.cat(parts, 1), " + ".join(how)
 
 
+PENN = ["NN", "NNS", "NNP", "NNPS", "VB", "VBD", "VBG", "VBN", "VBP", "VBZ", "MD", "JJ", "JJR", "JJS", "RB",
+        "RBR", "RBS", "DT", "IN", "CC", "PRP", "PRP$", "TO", "WDT", "WP", "WP$", "WRB", "CD", "EX", "PDT", "POS",
+        "RP", "FW", "UH", "SYM", "LS"]
+
+
+def pos_classes(train, vocab, args):
+    """--class_source pos: each word's class = its most frequent part-of-speech tag
+    (Penn tags: NN, VBD, JJ, ...) in the first --pos_bytes of the training text,
+    tagged once with NLTK (pip install nltk). A word keeps one class wherever it
+    occurs; words never tagged count as NN."""
+    import collections
+    import re as _re
+    try:
+        import nltk
+        try:
+            nltk.pos_tag(["test"])
+        except LookupError:
+            for r in ("averaged_perceptron_tagger_eng", "averaged_perceptron_tagger"):
+                try:
+                    nltk.download(r, quiet=True)
+                except Exception:
+                    pass
+            nltk.pos_tag(["test"])
+    except Exception as e:
+        raise SystemExit(f"--class_source pos needs NLTK and its tagger: pip install nltk ({type(e).__name__}: {e})")
+    t0 = time.time()
+    n = min(len(train), getattr(args, "pos_bytes", 20_000_000))
+    text = bytes(train[:n]).decode("latin-1")
+    tok = _re.compile(r"[A-Za-z\x80-\xff]+")
+    want = set(vocab)
+    tags = collections.defaultdict(collections.Counter)
+    for line in text.split("\n"):
+        ws = tok.findall(line)
+        if ws:
+            for w, t in nltk.pos_tag(ws):
+                k = w.encode("latin-1").lower()
+                if k in want:
+                    tags[k][t] += 1
+    idx = {t: i for i, t in enumerate(PENN)}
+    a = np.array([idx.get(tags[w].most_common(1)[0][0], len(PENN)) if w in tags else 0 for w in vocab],
+                 dtype=np.int64)
+    how = (f"word types from NLTK on {n / 1e6:.0f} MB ({len(tags):,} of {len(vocab):,} words tagged, "
+           f"{time.time() - t0:.0f}s)")
+    return a, how
+
+
 def build_classes(train, args, device):
     """254 word classes by k-means. With --fine_classes, every class is split into
     up to 254 sub-classes: the --exact_words most frequent words each get their own
@@ -364,11 +447,26 @@ def build_classes(train, args, device):
     t0 = time.time()
     counts = count_words(train)
     vocab = [w for w, _ in counts.most_common(args.vocab)]
-    X, how = word_vectors(train, vocab, args, device)
-    X = X.to(device)
-    a = kmeans(X, 254).cpu().numpy()
+    wide = getattr(args, "sub_source", "same") == "wide" and getattr(args, "fine_classes", False)
+    if getattr(args, "class_source", "") == "pos":       # grammar: the word's usual type
+        a, how = pos_classes(train, vocab, args)
+        X = None
+        if getattr(args, "fine_classes", False):        # sub-classes: words used alike
+            X = F.normalize(cooc_vectors(train, vocab).float(), dim=1).to(device)
+            how += "; sub-classes by co-occurrence"
+    else:
+        X, how = word_vectors(train, vocab, args, device)
+        X = X.to(device)
+        a = kmeans(X, 254).cpu().numpy()
     classes = (a + 2).astype(np.uint8)
     subs = None
+    if getattr(args, "sub_source", "same") == "random" and getattr(args, "fine_classes", False):
+        X = torch.randn(len(vocab), 16, device=device)       # control: same table size, no meaning
+        how += "; RANDOM sub-classes (control)"
+    if wide:                                            # sub-classes by meaning (topics) instead
+        t1 = time.time()
+        X = F.normalize(wide_vectors(train, vocab, device).float(), dim=1).to(device)
+        how += f"; sub-classes by meaning (words in the same {2048}-byte stretch, {time.time() - t1:.0f}s)"
     if getattr(args, "fine_classes", False):
         subs = np.zeros(len(vocab), dtype=np.uint8)
         rank = np.arange(len(vocab))                        # vocab is sorted by frequency
@@ -496,6 +594,337 @@ def table_size(tabs):
     return sum(len(t["byt"]) for t in tabs)
 
 
+# ------------------------------------------------------------- library
+PAGE = b"<page>"
+
+
+class Library:
+    """The memory's text kept as a library of articles (Wikipedia pages; plain text
+    without pages is cut into blocks). Two memories read it:
+
+    --related K   related articles: before each window, the K articles most like the
+                  one being read (from the text BEFORE the window only) are looked up,
+                  and the 'rcache' expert copies from them the way the document cache
+                  copies from the text so far. In training the article being read is
+                  never offered (it would hand over its own future).
+    --age 4,8     when was this learned: for the last 4 and 8 bytes, in how many
+                  articles the memory saw them and where in the text it saw them first
+                  and last. A sense, not a prediction."""
+
+    def __init__(self, text, starts):
+        self.text = text                              # uint8 tensor (N,)
+        self.starts = starts                          # int64 (n_art,), starts[0] = 0
+        self.ends = torch.cat([starts[1:], torch.tensor([len(text)], device=starts.device)])
+        self.A = None
+        self.age_tabs, self.age_orders = [], []
+
+    @property
+    def device(self):
+        return self.text.device
+
+    @property
+    def n_art(self):
+        return len(self.starts)
+
+    @classmethod
+    def from_text(cls, text, block=16384):
+        """text: numpy uint8. Articles start at each <page>; text without pages is cut into blocks."""
+        b = text.tobytes()
+        st, i = [0], b.find(PAGE)
+        while i >= 0:
+            if i > st[-1]:
+                st.append(i)
+            i = b.find(PAGE, i + 1)
+        if len(st) < 3:
+            st = list(range(0, len(text), block))
+        return cls(torch.from_numpy(np.ascontiguousarray(text)), torch.tensor(st, dtype=torch.long))
+
+    def save(self, path):
+        safe_save({"version": 1, "text": self.text.cpu(), "starts": self.starts.cpu()}, path)
+
+    @classmethod
+    def load(cls, path, device):
+        s = torch.load(path, map_location="cpu", weights_only=False)
+        return cls(s["text"].to(device), s["starts"].to(device))
+
+    def art_of(self, pos):
+        """Article number of each text position (-1 outside the text)."""
+        a = torch.searchsorted(self.starts, pos, right=True) - 1
+        return torch.where((pos >= 0) & (pos < len(self.text)), a, torch.full_like(a, -1))
+
+    # -- related articles
+    @staticmethod
+    def word_codes(b):
+        """Every word of 3+ letters/digits, at its first byte: its first 6 characters, lower
+        case, as one exact number (so 'German' and 'Germany' share it); -1 elsewhere."""
+        lo = torch.where((b >= 65) & (b <= 90), b + 32, b)
+        al = ((lo >= 97) & (lo <= 122)) | ((lo >= 48) & (lo <= 57))
+        L = b.shape[-1]
+        sh = lambda v, j, fill: F.pad(v, (0, j), value=fill)[..., j:j + L]
+        start = al & ~F.pad(al, (1, 0), value=False)[..., :L]
+        run, h = al, torch.zeros_like(b)
+        n = torch.zeros_like(b)
+        for j in range(6):
+            run = run & sh(al, j, False) if j else run
+            c = torch.where(run, sh(lo, j, 0), torch.zeros_like(b))
+            h = h * 131 + c
+            n = n + run.long()
+        return torch.where(start & (n >= 3), h, torch.full_like(h, -1))
+
+    def word_feats(self, b):
+        """Word columns of the article vectors. Only words the library contains count (a word
+        it never saw cannot point to an article). With at most D different words every word
+        has its own column; with more, words share D columns with a random sign (two words
+        in one column then cancel out on average). Returns column (-1: none) and sign."""
+        h = self.word_codes(b)
+        i = torch.searchsorted(self.vocab, h.clamp(min=0)).clamp(max=len(self.vocab) - 1)
+        known = (h >= 0) & (self.vocab[i] == h)
+        if len(self.vocab) <= self.D:
+            col, sign = i, torch.ones_like(i)
+        else:
+            m = ((i * 2654435761) & 0xFFFFFFFF) >> 3
+            col, sign = m % self.D, 1 - 2 * ((m >> 26) & 1)
+        return torch.where(known, col, torch.full_like(col, -1)), sign
+
+    def prepare_related(self, D=16384, min_len=1024):
+        """One TF-IDF vector per article (word stems hashed into D buckets).
+        Articles shorter than min_len (redirects, stubs) are never offered."""
+        if self.A is not None and self.A.shape[1] == D:
+            return
+        dev, N = self.device, len(self.text)
+        ln = self.ends - self.starts
+        self.ok = (ln >= min_len).nonzero().squeeze(1)              # articles that can be offered
+        self.D = D
+        codes = []                                                  # the library's words
+        for a in self.ok.tolist():
+            h = self.word_codes(self.text[self.starts[a]:self.ends[a]].long())
+            codes.append(torch.unique(h[h >= 0]))
+        self.vocab = torch.unique(torch.cat(codes)) if codes else torch.zeros(1, dtype=torch.long, device=dev)
+        del codes
+        rows = []
+        df = torch.zeros(D, device=dev)
+        for g0 in range(0, len(self.ok), 512):
+            ids = self.ok[g0:g0 + 512]
+            C = torch.zeros(len(ids), D, device=dev)
+            for r, a in enumerate(ids.tolist()):
+                f, sg = self.word_feats(self.text[self.starts[a]:self.ends[a]].long())
+                k = f >= 0
+                C[r] = torch.bincount(f[k], weights=sg[k].float(), minlength=D)
+            df += (C != 0).float().sum(0)
+            rows.append((C.sign() * torch.log1p(C.abs())).half())
+        self.idf = torch.log((len(self.ok) + 1) / (df + 1)).float()
+        A = torch.cat(rows) if rows else torch.zeros(0, D, device=dev, dtype=torch.half)
+        A = A.float() * self.idf
+        self.A = (A / A.norm(dim=1, keepdim=True).clamp(min=1e-6)).half()
+        self.prepare_links()
+        exact = len(self.vocab) <= D
+        print(f"related articles: {len(self.ok):,} of {self.n_art:,} articles can be offered "
+              f"(>= {min_len} bytes); {len(self.vocab):,} different words in "
+              f"{'their own columns' if exact else f'{D} shared columns'}", flush=True)
+
+    # -- the link graph: [[Title]] in the article being read points at other articles
+    _LH_MOD, _LH_MUL, _LH_MAX = 1000000007, 131, 64
+
+    @classmethod
+    def _title_hash(cls, b):
+        """Same hash as link_targets: first letter upper case, '_' = ' '."""
+        h = 0
+        for j, c in enumerate(b[:cls._LH_MAX]):
+            if c == 95:
+                c = 32
+            if j == 0 and 97 <= c <= 122:
+                c -= 32
+            h = (h * cls._LH_MUL + c) % cls._LH_MOD
+        return h
+
+    def prepare_links(self):
+        """Title -> column of an article that can be offered (redirect pages are followed once)."""
+        raw = self.text.cpu().numpy().tobytes()
+        st, en = self.starts.tolist(), self.ends.tolist()
+        title_of, redirect = {}, {}
+        for a, (s0, e0) in enumerate(zip(st, en)):
+            head = raw[s0:min(e0, s0 + 1200)]
+            i = head.find(b"<title>")
+            j = head.find(b"</title>", i + 7)
+            if i < 0 or j < 0:
+                continue
+            h = self._title_hash(head[i + 7:j])
+            title_of.setdefault(h, a)
+            r = head.lower().find(b"#redirect")
+            if r >= 0:
+                r1 = head.find(b"[[", r)
+                r2 = min([x for x in (head.find(b"]]", r1), head.find(b"|", r1), head.find(b"#", r1 + 2))
+                          if x > r1] or [-1])
+                if r1 >= 0 and r2 > r1:
+                    redirect[a] = self._title_hash(head[r1 + 2:r2])
+        col = {a: c for c, a in enumerate(self.ok.tolist())}
+        hs, cs = [], []
+        for h, a in title_of.items():
+            if a in redirect:
+                a = title_of.get(redirect[a], -1)
+            if a in col:
+                hs.append(h)
+                cs.append(col[a])
+        dev = self.device
+        o = torch.tensor(hs, dtype=torch.long).argsort()
+        self.l_hash = torch.tensor(hs, dtype=torch.long, device=dev)[o.to(dev)] if hs else \
+            torch.full((1,), -1, dtype=torch.long, device=dev)
+        self.l_col = torch.tensor(cs, dtype=torch.long, device=dev)[o.to(dev)] if cs else \
+            torch.full((1,), -1, dtype=torch.long, device=dev)
+        print(f"link graph: {len(hs):,} titles lead to an article that can be offered "
+              f"({len(redirect):,} redirect pages followed)", flush=True)
+
+    @torch.no_grad()
+    def link_targets(self, hist, start):
+        """(B, Hh) bytes, (B,) first position of the current article ->
+        (B, Hh) column of the article each [[link]] opened at that position points at (-1 = none)."""
+        B, Hh = hist.shape
+        dev = hist.device
+        P = F.pad(hist, (0, self._LH_MAX + 2), value=-1)
+        idx = torch.arange(Hh, device=dev)
+        is_open = (P[:, :Hh] == 91) & (P[:, 1:Hh + 1] == 91) & (idx[None, :] >= start[:, None])
+        h = torch.zeros(B, Hh, dtype=torch.long, device=dev)
+        alive = is_open.clone()
+        ended = torch.zeros_like(alive)
+        n = torch.zeros(B, Hh, dtype=torch.long, device=dev)
+        for j in range(self._LH_MAX):
+            c = P[:, 2 + j:2 + j + Hh]
+            stop = (c < 0) | (c == 93) | (c == 124) | (c == 35) | (c == 10) | (c == 91)
+            ended |= alive & stop
+            alive &= ~stop
+            c = torch.where(c == 95, torch.full_like(c, 32), c)
+            if j == 0:
+                c = torch.where((c >= 97) & (c <= 122), c - 32, c)
+            h = torch.where(alive, (h * self._LH_MUL + c) % self._LH_MOD, h)
+            n += alive.long()
+        ok = ended & (n > 0)
+        pos = torch.searchsorted(self.l_hash, h.clamp(min=0)).clamp(max=len(self.l_hash) - 1)
+        hit = ok & (self.l_hash[pos] == h)
+        return torch.where(hit, self.l_col[pos], torch.full_like(h, -1))
+
+    @torch.no_grad()
+    def related(self, hist, k, nbytes, skip=None, links=0.0):
+        """hist: (B, Hh) bytes before the window. The query is the current article so
+        far: the bytes after the last <page> in hist (all of hist if there is none).
+        skip: (B, s) article numbers never to offer (-1 = none).
+        Returns bytes (B, k*nbytes), which of them are real (B, k*nbytes), articles (B, k)."""
+        B, Hh = hist.shape
+        dev = hist.device
+        hit = torch.ones(B, Hh, dtype=torch.bool, device=dev)
+        for j, c in enumerate(PAGE):
+            hit &= F.pad(hist, (0, j), value=-1)[:, j:j + Hh] == c
+        idx = torch.arange(Hh, device=dev)
+        last = torch.where(hit, idx, torch.full_like(idx, -1)).max(1).values.clamp(min=0)
+        f, sg = self.word_feats(hist)
+        use = (f >= 0) & (idx[None, :] >= last[:, None])
+        q = torch.zeros(B, self.D, device=dev).scatter_add_(1, f.clamp(min=0), use.float() * sg.float())
+        has = use.any(1)
+        q = q.sign() * torch.log1p(q.abs()) * self.idf
+        q = q / q.norm(dim=1, keepdim=True).clamp(min=1e-6)
+        sc = (q.half() @ self.A.T).float()                            # (B, n_ok)
+        if links:                                                     # articles this one links to so far
+            tg = self.link_targets(hist, last)
+            nb = sc.shape[1]
+            bonus = torch.zeros(B, nb + 1, device=dev).scatter_(1, torch.where(tg >= 0, tg, nb), 1.0)
+            sc = sc + links * bonus[:, :nb]
+        if skip is not None:
+            pos_c = torch.searchsorted(self.ok, skip.clamp(min=0)).clamp(max=len(self.ok) - 1)
+            bad = (skip >= 0) & (self.ok[pos_c] == skip)
+            for c in range(skip.shape[1]):                            # one column at a time: no clashes
+                p = pos_c[:, c:c + 1]
+                sc.scatter_(1, p, torch.where(bad[:, c:c + 1], float("-inf"), sc.gather(1, p)))
+        top = sc.topk(min(k, sc.shape[1]), dim=1).indices
+        arts = self.ok[top]                                           # (B, k)
+        s0, ln = self.starts[arts], (self.ends - self.starts)[arts]
+        off = torch.arange(nbytes, device=dev)
+        real = (off < ln[..., None]) & has[:, None, None]
+        R = self.text[(s0[..., None] + off).clamp(max=len(self.text) - 1)].long()
+        R = torch.where(real, R, torch.zeros_like(R))
+        return R.reshape(B, -1), real.reshape(B, -1), torch.where(has[:, None], arts, -1)
+
+    # -- when was it learned
+    def prepare_age(self, orders):
+        """For each context of each length in orders: in how many articles it occurs, the
+        first two and last two of those articles (two each, so the article being read can
+        be left out in training)."""
+        if self.age_orders == list(orders):
+            return
+        t, dev = self.text.long(), self.device
+        N = len(t)
+        self.age_tabs, self.age_orders = [], list(orders)
+        for k in orders:
+            h = torch.zeros(N, dtype=torch.long, device=dev)
+            for j in range(k):
+                h = h * HASH_MUL + (F.pad(t, (j, 0))[:N] + 1)
+            key = (h & MASK55)[k - 1:]
+            del h
+            art = self.art_of(torch.arange(k - 1, N, device=dev))
+            sk, order = torch.sort(key, stable=True)
+            del key
+            a = art[order]
+            del order, art
+            newg = torch.ones_like(sk, dtype=torch.bool)
+            newg[1:] = sk[1:] != sk[:-1]
+            gid = newg.long().cumsum(0) - 1
+            G = int(gid[-1]) + 1
+            keys = sk[newg]
+            del sk
+            newa = newg.clone()
+            newa[1:] |= a[1:] != a[:-1]
+            n = torch.zeros(G, dtype=torch.long, device=dev).index_add_(0, gid, newa.long())
+            gs = newg.nonzero().squeeze(1)
+            ge = torch.cat([gs[1:], torch.tensor([len(a)], device=dev)]) - 1
+            f1, l1 = a[gs], a[ge]
+            rk = newa.long().cumsum(0)
+            rk = rk - rk[gs][gid] + 1                                 # 1, 2, ... per new article in the group
+            f2 = torch.full((G,), -1, dtype=torch.long, device=dev)
+            l2 = torch.full((G,), -1, dtype=torch.long, device=dev)
+            s2 = newa & (rk == 2)
+            f2[gid[s2]] = a[s2]
+            sl = newa & (rk == n[gid] - 1) & (n[gid] >= 2)
+            l2[gid[sl]] = a[sl]
+            self.age_tabs.append(dict(keys=keys, n=n.int(), f1=f1.int(), f2=f2.int(), l1=l1.int(), l2=l2.int()))
+            del a, gid, newa, newg, rk
+        sizes = ", ".join(f"{len(t_['keys']):,}" for t_ in self.age_tabs)
+        print(f"age sense: contexts of {', '.join(map(str, orders))} bytes ({sizes} different ones) "
+              f"over {self.n_art:,} articles", flush=True)
+
+    @torch.no_grad()
+    def age(self, fin, H, padv, own=None, loo=None):
+        """(B, T, 5 * len(orders)): seen, log(articles)/10, first, last, last - first
+        (as a share of the library) for the context ending at each query.
+        own: (B, T) article being read (-1: not in the library) - left out exactly.
+        loo: (B, T) bool, text that is in the library but its article is unknown:
+        only the article count is corrected."""
+        B, W = fin.shape
+        T, dev = W - H, fin.device
+        pos = torch.arange(W, device=dev)
+        na = float(max(1, self.n_art))
+        out, h, done = [], torch.zeros(B, W, dtype=torch.long, device=dev), 0
+        for k, tab in zip(self.age_orders, self.age_tabs):
+            while done < k:
+                h = h * HASH_MUL + (F.pad(fin, (done, 0))[:, :W] + 1)
+                done += 1
+            key = (h & MASK55)[:, H:].contiguous()
+            inside = (pos[None, H:] >= padv[:, None] + k - 1)
+            ks = tab["keys"]
+            i = torch.searchsorted(ks, key).clamp(max=len(ks) - 1)
+            found = (ks[i] == key) & inside
+            n, f1, f2, l1, l2 = (tab[c][i].long() for c in ("n", "f1", "f2", "l1", "l2"))
+            if own is not None:
+                mine = found & (own >= 0)
+                n = n - mine.long()
+                f1 = torch.where(mine & (f1 == own), f2, f1)
+                l1 = torch.where(mine & (l1 == own), l2, l1)
+            elif loo is not None:
+                n = n - (found & loo).long()
+            seen = found & (n > 0)
+            z = lambda v: torch.where(seen, v, torch.zeros_like(v))
+            fr, la = f1.float() / na, l1.float() / na
+            out += [seen.float(), z(torch.log1p(n.float().clamp(min=0)) / 10), z(fr), z(la), z(la - fr)]
+        return torch.stack(out, -1)
+
+
 # -------------------------------------------------------- hard model
 class HardModel:
     """All count tables plus the word vocabulary. Each expert turns its tables
@@ -514,6 +943,10 @@ class HardModel:
         # document memory: computed from the text before each byte, needs no tables
         self.cache_orders, self.cache_keep, self.doc_hist, self.topic = [], 8, 0, False
         self.cache_decay, self.class_cache = 0.0, False
+        self.related, self.related_bytes, self.age_orders, self.lib = 0, 4096, [], None
+        self.related_links, self.rcache_min = 0.0, 0
+        self.ask = False
+        self.stack = False
 
     def set_runtime(self, a):
         """Switch the document memory on or off (--cache / --topic). It has no
@@ -526,9 +959,35 @@ class HardModel:
         self.topic = bool(g("topic", False))
         self.cache_decay = float(g("cache_decay", 0.0))
         self.class_cache = bool(int(g("class_cache", 0)))
+        self.scoreboard = int(g("scoreboard", 0) or 0)
+        self.structure = bool(int(g("structure", 0) or 0))
+        self.senses = int(g("senses", 0) or 0)
+        self.related = int(g("related", 0) or 0)
+        self.stack = bool(int(g("stack", 0) or 0))
+        self.related_bytes = int(g("related_bytes", 4096) or 4096)
+        self.related_links = float(g("related_links", 0.0) or 0.0)
+        self.rcache_min = int(g("rcache_min", 0) or 0)
+        self.ask = bool(int(g("ask", 0) or 0))
+        self.age_orders = sorted(int(x) for x in str(g("age", "") or "").split(",") if x.strip())
+        if self.related and not self.cache_orders:
+            raise SystemExit("--related copies like the document cache: it needs --cache")
+        lp = g("lib_path", "") or ""
+        if (self.related or self.age_orders) and lp and os.path.exists(lp):
+            self.attach_lib(lp, int(g("related_dim", 16384) or 16384), int(g("related_min", 1024) or 1024))
         if (self.topic or self.class_cache) and not self.word_tabs:
             raise SystemExit("--topic and --class_cache need the word classes (--words)")
         self.doc_hist = int(g("doc_hist", 8192)) if (self.cache_orders or self.topic or self.class_cache) else 0
+        return self
+
+    def attach_lib(self, path, dim=16384, min_len=1024):
+        """Load the library (--related / --age) onto the tables' device and prepare it."""
+        if self.lib is None or getattr(self.lib, "path", None) != path:
+            self.lib = Library.load(path, self.uni.device)
+            self.lib.path = path
+        if self.related:
+            self.lib.prepare_related(dim, min_len)
+        if self.age_orders:
+            self.lib.prepare_age(self.age_orders)
         return self
 
     @property
@@ -543,7 +1002,7 @@ class HardModel:
     @property
     def wf_full(self):
         """Word features are needed for the whole row, not only the predicted bytes."""
-        return self.topic or self.class_cache
+        return self.topic or self.class_cache or self.ask
 
     @classmethod
     def build(cls, train, args, device, teacher=None):
@@ -673,6 +1132,7 @@ class HardModel:
         n += ["teacher"] if self.teacher_tabs else []
         n += ["cache"] if self.cache_orders else []
         n += ["ccache"] if self.class_cache else []
+        n += ["rcache"] if self.related else []
         return n
 
     @property
@@ -686,8 +1146,31 @@ class HardModel:
         n += 1 + len(self.teacher_tabs) if self.teacher_tabs else 0
         n += 1 + len(self.cache_orders) if self.cache_orders else 0
         n += 2 if self.class_cache else 0
+        n += 1 + len(self.cache_orders) if self.related else 0
         n += 256 if self.topic else 0
-        return n
+        ws, wc = self.sense_widths()
+        return n + ws + wc + self.doubt_width() + N_STACK * self.stack + 5 * len(self.age_orders)
+
+    def doubt_width(self, n_exp=None, senses=None):
+        """--senses 2: per expert how sure it is (top probability, lead over the second choice,
+        uncertainty) and how many other experts agree with its first choice, plus how many
+        different first choices there are: lets the model doubt a lone confident expert."""
+        n_exp = len(self.names) if n_exp is None else n_exp
+        senses = int(getattr(self, "senses", 0) or 0) if senses is None else int(senses)
+        return 4 * n_exp + 1 if senses >= 2 else 0
+
+    def sense_widths(self, n_exp=None, score=None, struct=None, senses=None):
+        """Columns of the structure facts and of the scoreboard. --senses 1 (version 2):
+        structure facts + a scoreboard over the last 4, 16 and 64 bytes with each expert's
+        mean bits AND how often its first choice was right, scaled to the size of the
+        other inputs (version 1 was about ten times quieter than them)."""
+        n_exp = len(self.names) if n_exp is None else n_exp
+        score = bool(getattr(self, "scoreboard", 0)) if score is None else score
+        struct = bool(getattr(self, "structure", False)) if struct is None else struct
+        senses = bool(getattr(self, "senses", False)) if senses is None else senses
+        ws = N_STRUCT if (struct or senses) else 0
+        wc = len(SB_WINDOWS) * (2 * n_exp + 1) if senses else (n_exp + 1 if score else 0)
+        return ws, wc
 
     def stat_slices(self):
         """Which columns of the evidence tensor belong to what (order of query)."""
@@ -699,7 +1182,13 @@ class HardModel:
                         ("tables", 0),
                         ("cache", 1 + len(self.cache_orders) if self.cache_orders else 0),
                         ("ccache", 2 if self.class_cache else 0),
-                        ("topic", 256 if self.topic else 0)):
+                        ("rcache", 1 + len(self.cache_orders) if self.related else 0),
+                        ("topic", 256 if self.topic else 0),
+                        ("struct", self.sense_widths()[0]),
+                        ("score", self.sense_widths()[1]),
+                        ("doubt", self.doubt_width()),
+                        ("stack", N_STACK if self.stack else 0),
+                        ("age", 5 * len(self.age_orders))):
             if name == "tables":
                 sl[name] = slice(0, pos)
             elif n:
@@ -707,22 +1196,39 @@ class HardModel:
                 pos += n
         return sl
 
-    def input_groups(self, n_cache=None, topic=None, ccache=None):
+    def input_groups(self, n_cache=None, topic=None, ccache=None, score=None, struct=None, senses=None,
+                     related=None, n_age=None, stack=None):
         """Columns of the transformer's memory input, in order, as (name, width).
-        n_cache / topic / ccache describe another configuration (used by --init)."""
+        n_cache / topic / ccache ... describe another configuration (used by --init)."""
+        related = bool(self.related) if related is None else bool(related)
+        stack = bool(self.stack) if stack is None else bool(stack)
+        n_age = len(self.age_orders) if n_age is None else n_age
         n_cache = len(self.cache_orders) if n_cache is None else n_cache
         topic = self.topic if topic is None else topic
         ccache = self.class_cache if ccache is None else ccache
-        g = [("log:" + n, 256) for n in self.names if n not in ("cache", "ccache")]
+        score = bool(getattr(self, "scoreboard", 0)) if score is None else score
+        struct = bool(getattr(self, "structure", False)) if struct is None else struct
+        g = [("log:" + n, 256) for n in self.names if n not in ("cache", "ccache", "rcache")]
         g += [("log:cache", 256)] if n_cache else []
         g += [("log:ccache", 256)] if ccache else []
+        g += [("log:rcache", 256)] if related else []
         s_tab = 1 + self.order + len(self.long_tabs)
         s_tab += 1 + len(self.word_tabs) if self.word_tabs else 0
         s_tab += 1 + len(self.teacher_tabs) if self.teacher_tabs else 0
         g += [("stat:tables", s_tab)]
         g += [("stat:cache", 1 + n_cache)] if n_cache else []
         g += [("stat:ccache", 2)] if ccache else []
+        g += [("stat:rcache", 1 + n_cache)] if related else []
         g += [("stat:topic", 256)] if topic else []
+        n_exp = len([n for n in self.names if n not in ("cache", "ccache", "rcache")]) + bool(n_cache) + \
+            bool(ccache) + related
+        ws, wc = self.sense_widths(n_exp, score, struct, senses)
+        g += [("stat:struct", ws)] if ws else []
+        g += [("stat:score", wc)] if wc else []
+        wd = self.doubt_width(n_exp, senses)
+        g += [("stat:doubt", wd)] if wd else []
+        g += [("stat:stack", N_STACK)] if stack else []
+        g += [("stat:age", 5 * n_age)] if n_age else []
         return g
 
     def unigram(self, counts):
@@ -730,6 +1236,46 @@ class HardModel:
         C = counts.float()
         tot, nd = C.sum(), (C > 1e-3).float().sum()
         return ((C + nd / 256) / (tot + nd)).log(), torch.log1p(tot)
+
+    def _lie(self, logs, fin, H, T, B, liar):
+        """Turn expert liar['name'] into a confident liar on a share liar['p'] of the positions:
+        95% on a byte that is NOT the true next byte - a random one of the other 255, so the lie
+        carries no hint of the truth (an earlier version used 'true byte + 1', which a model
+        trained with --mem_lie could decode)."""
+        n = liar["name"]
+        if n not in logs:
+            raise SystemExit(f"liar test: no expert '{n}' (experts: {', '.join(logs)})")
+        P = logs[n].reshape(B, T, 256)
+        yv = F.pad(fin[:, H + 1:], (0, 1))                       # true next byte of each position
+        g = torch.Generator(device=P.device).manual_seed(int(liar.get("seed", 0)))
+        hit = torch.rand(B, T, device=P.device, generator=g) < liar["p"]
+        shift = torch.randint(1, 256, (B, T), device=P.device, generator=g)
+        fake = torch.full_like(P, 0.05 / 255)
+        fake.scatter_(-1, ((yv + shift) % 256)[..., None], 0.95)
+        logs[n] = torch.where(hit[..., None], fake, P).reshape(logs[n].shape)
+
+    @torch.no_grad()
+    def ask_table(self, fin, wf, pad, H):
+        """--ask: for the text before the window (this article, the document memory), how
+        often each first letter began a word of each word class: (B, 256 * 256) counts.
+        The model's intention head later asks it: 'a word of THIS kind comes - how did
+        such words start here?'"""
+        B, W = fin.shape
+        dev = fin.device
+        if wf is None or wf.shape[1] != W:
+            raise SystemExit("--ask needs the word features of the whole row (--words)")
+        wfa = wf.long()
+        pl, c1 = wfa[..., 2], wfa[..., 0]
+        plp = F.pad(pl, (1, 0))[:, :W]                           # word length at the byte before
+        pos = torch.arange(W, device=dev)[None, :]
+        padv = pad if pad is not None else torch.zeros(B, dtype=torch.long, device=dev)
+        valid = pos >= padv[:, None]
+        first = pos - plp                                         # where the word just finished began
+        ok = (pl == 0) & (plp > 0) & valid & (pos < H) & (first >= 0)
+        ok &= valid.gather(1, first.clamp(min=0))
+        fb = fin.gather(1, first.clamp(min=0))
+        idx = torch.where(ok, c1.clamp(max=255) * 256 + fb, torch.zeros_like(fb))
+        return torch.zeros(B, 256 * 256, device=dev).scatter_add_(1, idx, ok.float())
 
     def degrade(self, logs, stats, p):
         """Memory dropout (training only): with probability p a window gets a
@@ -740,9 +1286,9 @@ class HardModel:
         if not bool(hit.any()):
             return logs, stats
         kinds = (["nolong"] if "ngram_long" in logs else []) + \
-            (["short"] if "ngram_o2" in logs else []) + ["empty"] + (["nocache"] if "cache" in logs or "ccache" in logs else [])
+            (["short"] if "ngram_o2" in logs else []) + ["empty"] + (["nocache"] if "cache" in logs or "ccache" in logs or "rcache" in logs else [])
         kind = torch.randint(0, len(kinds), (B,), device=dev)
-        logs, stats, sl = dict(logs), stats.clone(), self.stat_slices()
+        logs, stats, sl = copy_logs(logs), stats.clone(), self.stat_slices()
         uni_lp, uni_s = self.unigram(self.uni)
         for i, name in enumerate(kinds):
             m = hit & (kind == i)
@@ -753,7 +1299,9 @@ class HardModel:
                 logs["ngram_long"] = torch.where(mm, logs["ngram"], logs["ngram_long"])
                 stats[m, :, sl["long"]] = 0
             elif name == "nocache":                 # the document cache found nothing
-                for n in ("cache", "ccache"):
+                if logs.ask is not None:
+                    logs.ask = torch.where(m[:, None], torch.zeros_like(logs.ask), logs.ask)
+                for n in ("cache", "ccache", "rcache"):
                     if n in logs:
                         logs[n] = torch.where(mm, torch.full_like(logs[n], -math.log(256)), logs[n])
                         stats[m, :, sl[n]] = 0
@@ -773,6 +1321,10 @@ class HardModel:
                     t_lp, _ = self.unigram(self.teacher_uni)
                     logs["teacher"] = torch.where(mm, t_lp, logs["teacher"])
                     stats[m, :, sl["teacher"].start + 1:sl["teacher"].stop] = 0
+        if getattr(self, "senses", False) and "score" in sl:
+            stats[hit, :, sl["score"]] = 0              # the scoreboard described the undamaged memory
+            if "doubt" in sl:
+                stats[hit, :, sl["doubt"]] = 0
         return logs, stats
 
     @property
@@ -826,7 +1378,7 @@ class HardModel:
         return hm.to(device)
 
     @torch.no_grad()
-    def query(self, fin, wf=None, y=None, tl=None, pad=None, loo_w=None):
+    def query(self, fin, wf=None, y=None, tl=None, pad=None, loo_w=None, arts=None):
         """fin: (B, hist+T) bytes; the last T positions are queries ("predict what
         comes after this byte"). wf: word features, (B, T, 4) at the queries or
         (B, hist+T, 4) for the whole row (--topic).
@@ -835,6 +1387,8 @@ class HardModel:
         pad: (B,) leading positions of each row that lie before the text.
         loo_w: (B,) 1 for rows whose text is in the tables, 0 for rows that are
         not (--table_bytes): only counted text is left out.
+        arts: (B, T) library article of each query (-1: not in the library), training
+        only (--related never offers the article being read; --age leaves it out).
         Returns ({expert name: (B, T, 256) log-probs}, (B, T, n_stats) evidence)."""
         H = self.hist
         B, W = fin.shape
@@ -953,6 +1507,46 @@ class HardModel:
                 Pk = step(Pk, earlier(key).reshape(M, 256), None)
             logs["ccache"] = Pk
 
+        if self.related:
+            # Related articles: the document cache again, but over the K library articles
+            # most like the current article so far (looked up from the text before the window).
+            if self.lib is None or self.lib.A is None:
+                raise SystemExit("--related needs its library (lib_path); see attach_lib")
+            skip = None if arts is None else arts[:, [0, T // 2, T - 1]]
+            R, Rm, _ = self.lib.related(fin[:, :H] * valid[:, :H] - (~valid[:, :H]).long(),
+                                        self.related, self.related_bytes, skip, self.related_links)
+            L, Lr = R.shape[1], self.related_bytes
+            C0 = torch.zeros(B, 256, device=dev).scatter_add_(1, R, Rm.float())
+            Pr = step(U, C0[:, None, :].expand(B, T, 256).reshape(M, 256).clone(), None)
+            seg = torch.arange(L, device=dev) % Lr
+            nxtR = F.pad(R[:, 1:], (0, 1))
+            nok = Rm & F.pad(Rm[:, 1:], (0, 1), value=False) & (seg < Lr - 1)
+            hR = torch.zeros(B, L, dtype=torch.long, device=dev)
+            hq = torch.zeros(B, W, dtype=torch.long, device=dev)
+            never = -(L + 5)
+            done = 0
+            for k in self.cache_orders:
+                while done < k:
+                    hR = hR * HASH_MUL + (F.pad(R, (done, 0))[:, :L] + 1)
+                    hq = hq * HASH_MUL + (F.pad(fin, (done, 0))[:, :W] + 1)
+                    done += 1
+                if k < self.rcache_min:                       # --rcache_min: short contexts from other
+                    Pr = step(Pr, torch.zeros(M, 256, device=dev), None)    # articles are noise: skip
+                    continue
+                kR = torch.where(nok & (seg >= k - 1), hR & MASK55, -(torch.arange(L, device=dev) + 1)[None, :])
+                sv, order = torch.sort(kR, dim=1, stable=True)
+                inside = (pos[None, H:] >= padv[:, None] + k - 1)
+                kq = torch.where(inside, (hq & MASK55)[:, H:], torch.full_like(hq[:, H:], never)).contiguous()
+                last = torch.searchsorted(sv, kq, right=True) - 1
+                C = torch.zeros(B, T, 256, device=dev)
+                for i in range(self.cache_keep):
+                    j = last - i
+                    jj = j.clamp(min=0)
+                    ok = (j >= 0) & (sv.gather(1, jj) == kq)
+                    C.scatter_add_(2, nxtR.gather(1, order.gather(1, jj))[..., None], ok.float()[..., None])
+                Pr = step(Pr, C.reshape(M, 256), None)
+            logs["rcache"] = Pr
+
         if self.topic:
             # Topic: how often each word class occurred in the text so far. Not a
             # prediction, just 256 extra numbers about what the text is about.
@@ -963,8 +1557,206 @@ class HardModel:
             Ct = base[:, None, :] + (F.one_hot(c1[:, H:], 256).float() * ended[:, H:, None]).cumsum(1)
             stats.append(Ct.reshape(M, 256))
 
-        logs = {k: v.clamp(min=1e-12).log().reshape(B, T, 256) for k, v in logs.items()}
-        return logs, torch.log1p(torch.cat(stats, 1)).reshape(B, T, -1)
+        liar = getattr(self, "liar", None)            # liar_test.py: a confident but WRONG expert
+        if liar and not liar.get("stale"):
+            self._lie(logs, fin, H, T, B, liar)         # the scoreboard below sees the lies
+        plain = []                                     # --senses: added after log1p, already scaled
+        if getattr(self, "senses", False):
+            sf = structure_features(fin)[:, H:]
+            # depth 0-4 -> 0-1, line kinds and quote 0/1, log distance to the line start 0-~9 -> 0-1
+            sf = sf * torch.tensor([.25, .25, .25, 1, 1, 1, 1, 1, 1 / 9, 1], device=dev)
+            plain.append(sf.reshape(M, N_STRUCT))
+            yv = F.pad(fin[:, H + 1:], (0, 1))
+            tt = torch.arange(T, device=dev)
+            bits_, hit_ = [], []
+            for n in [n for n in self.names if n in logs]:
+                P = logs[n].reshape(B, T, 256)
+                p = P.gather(2, yv[..., None]).squeeze(-1)
+                bits_.append((-torch.log2(p.clamp(min=1e-12))).clamp(max=8) / 8)          # 0-1
+                hit_.append((P.argmax(-1) == yv).float())
+            cols = []
+            for Wn in SB_WINDOWS:
+                lo = (tt - Wn).clamp(min=0)
+                cnt = (tt - lo).clamp(min=1).float()
+                for v in bits_ + hit_:
+                    c = F.pad(v.cumsum(1), (1, 0))                   # c[:, t] = sum over s < t
+                    cols.append((c[:, tt] - c[:, lo]) / cnt)
+                cols.append(((tt - lo).float() / Wn).expand(B, T))
+            plain.append(torch.stack(cols, -1).reshape(M, -1))
+            if int(self.senses) >= 2:                  # doubt: how sure is each expert, who agrees
+                Ps = [logs[n].reshape(B, T, 256) for n in self.names if n in logs]
+                tops, dcols = [], []
+                for P in Ps:
+                    t2 = P.topk(2, -1).values
+                    Pc = P.clamp(min=1e-12)
+                    ent = (-(Pc * Pc.log2()).sum(-1) / 8).clamp(max=1)
+                    dcols += [t2[..., 0], t2[..., 0] - t2[..., 1], ent]
+                    tops.append(P.argmax(-1))
+                tp = torch.stack(tops, -1)                                   # B, T, experts
+                E = tp.shape[-1]
+                same = (tp[..., :, None] == tp[..., None, :]).float()
+                agree = (same.sum(-1) - 1) / max(1, E - 1)                   # others with my first choice
+                dcols += [agree[..., e] for e in range(E)]
+                dcols.append((1 / same.sum(-1)).sum(-1) / E)                 # number of different choices
+                plain.append(torch.stack(dcols, -1).reshape(M, -1))
+        elif getattr(self, "structure", False):
+            stats.append(structure_features(fin)[:, H:].reshape(M, N_STRUCT))
+
+        if getattr(self, "scoreboard", 0) and not getattr(self, "senses", False):
+            # Scoreboard: how many bits each expert needed on the last --scoreboard bytes of
+            # this window (its own past guesses against what then came), plus how many
+            # bytes that average covers. Only bytes already read are used.
+            Wn = self.scoreboard
+            yv = F.pad(fin[:, H + 1:], (0, 1))                      # true next byte of each query
+            tt = torch.arange(T, device=dev)
+            lo = (tt - Wn).clamp(min=0)
+            sc = []
+            for n in [n for n in self.names if n in logs]:
+                p = logs[n].reshape(B, T, 256).gather(2, yv[..., None]).squeeze(-1)
+                b = (-torch.log2(p.clamp(min=1e-12))).clamp(max=16)
+                c = F.pad(b.cumsum(1), (1, 0))                       # c[:, t] = sum over s < t
+                sc.append((c[:, tt] - c[:, lo]) / (tt - lo).clamp(min=1))
+            sc.append((tt - lo).float().expand(B, T))
+            stats.append(torch.stack(sc, -1).reshape(M, -1))
+        if self.stack:
+            plain.append(stack_features(fin)[:, H:].reshape(M, N_STACK))
+        if self.age_orders:
+            # When was this learned: the context's spread and first/last place in the library.
+            if self.lib is None or not self.lib.age_tabs:
+                raise SystemExit("--age needs its library (lib_path); see attach_lib")
+            padv_ = pad if pad is not None else torch.zeros(B, dtype=torch.long, device=dev)
+            loo = None if (y is None or arts is not None) else (lw.reshape(B, T) > 0)
+            plain.append(self.lib.age(fin, H, padv_, own=arts, loo=loo).reshape(M, -1))
+        if liar and liar.get("stale"):
+            self._lie(logs, fin, H, T, B, liar)         # the scoreboard still describes the honest expert
+        logs = Logs({k: v.clamp(min=1e-12).log().reshape(B, T, 256) for k, v in logs.items()})
+        if self.ask:
+            logs.ask = self.ask_table(fin, wf, pad, H)
+        st = torch.log1p(torch.cat(stats, 1))
+        if plain:                                      # the model divides all stats by 10
+            st = torch.cat([st] + [10 * q for q in plain], 1)
+        return logs, st.reshape(B, T, -1)
+
+
+class Logs(dict):
+    """The experts' log-probabilities by name. .ask (--ask): the window's question-and-answer
+    table (B, 256 word classes * 256 first letters), or None. Copy with copy_logs."""
+    ask = None
+
+
+def copy_logs(logs, new=None):
+    out = Logs(logs if new is None else new)
+    out.ask = getattr(logs, "ask", None)
+    return out
+
+
+N_STRUCT = 10
+SB_WINDOWS = (4, 16, 64)                           # --senses: scoreboard windows in bytes
+
+
+def structure_features(fin):
+    """Where in the page each byte is, from the whole row (all bytes of history
+    before the window too, so far beyond what the transformer sees): depth inside
+    {{templates}}, [[links]] and {| tables |}, the kind of line (list, heading,
+    table row, indented, normal text), how far the line start is, and whether a
+    ''quote'' is open on this line. (B, W, N_STRUCT), all >= 0."""
+    B, W = fin.shape
+    dev = fin.device
+    a, b = fin[:, :-1], fin[:, 1:]
+
+    def depth(o1, o2, c1, c2):
+        ev = torch.zeros(B, W, device=dev)
+        ev[:, 1:] += ((a == o1) & (b == o2)).float()
+        ev[:, 1:] -= ((a == c1) & (b == c2)).float()
+        S = ev.cumsum(1)
+        return (S - S.clamp(max=0).cummin(1).values).clamp(max=4)    # a running count that stops at 0
+
+    idx = torch.arange(W, device=dev).expand(B, W)
+    nl = torch.where(fin == 10, idx, torch.full_like(idx, -1)).cummax(1).values
+    first = fin.gather(1, (nl + 1).clamp(max=W - 1))                  # first byte of the current line
+    first = torch.where(nl + 1 <= idx, first, torch.zeros_like(first))
+    kinds = [((first == 42) | (first == 35)), (first == 61), ((first == 124) | (first == 33) | (first == 123)),
+             (first == 58)]
+    other = ~(kinds[0] | kinds[1] | kinds[2] | kinds[3])
+    since = (idx - nl).float()
+    q = ((a == 39) & (b == 39)).float()                               # '' toggles italics / bold
+    qd = F.pad(q, (1, 0)).cumsum(1) - F.pad(q, (1, 0)).cumsum(1).gather(1, (nl + 1).clamp(max=W - 1))
+    return torch.stack([depth(123, 123, 125, 125), depth(91, 91, 93, 93), depth(123, 124, 124, 125),
+                        kinds[0].float(), kinds[1].float(), kinds[2].float(), kinds[3].float(), other.float(),
+                        torch.log1p(since), (qd.clamp(min=0) % 2)], -1)
+
+
+def intent_targets(wfi, T):
+    """--intent: for each of the T predicted bytes, the class of the word it belongs to,
+    or of the next word if it is not part of one (-1: no word ends within the look-ahead).
+    wfi: word features from the byte BEFORE the first predicted byte on, (B, T + 41, 4)."""
+    plen, c1 = wfi[..., 2], wfi[..., 0]
+    ended = (plen[:, 1:] == 0) & (plen[:, :-1] > 0)      # [:, p]: a word ended just before p + 1
+    c_at = c1[:, 1:]                                       # class of that word, at p + 1
+    n = ended.shape[1]
+    idx = torch.arange(n, device=wfi.device).expand_as(ended)
+    nxt = torch.where(ended, idx, torch.full_like(idx, n)).flip(1).cummin(1).values.flip(1)
+    # predicted byte i sits at wfi position i; its word (or the next one) ends at an ended position >= i
+    e = nxt[:, :T]
+    cls = c_at.gather(1, e.clamp(max=n - 1))
+    return torch.where((e < n) & (cls > 0), cls, torch.full_like(cls, -1))
+
+
+WE_DIST = 32
+
+
+def wordend_targets(r, T):
+    """--wordend: r = raw bytes from the first predicted byte on, (B, T + L).
+    For each predicted byte: the LAST byte of the word it belongs to (or of the next word,
+    if it is not a letter), and the distance to that last byte (0..WE_DIST-1).
+    -1 where that word does not end within the look-ahead."""
+    w = ((r >= 65) & (r <= 90)) | ((r >= 97) & (r <= 122)) | (r >= 128)
+    last = w & ~F.pad(w[:, 1:], (0, 1), value=False)          # the last byte of a word run
+    n = r.shape[1]
+    idx = torch.arange(n, device=r.device).expand_as(r)
+    nxt = torch.where(last, idx, torch.full_like(idx, n)).flip(1).cummin(1).values.flip(1)[:, :T]
+    dist = nxt - idx[:, :T]
+    ok = (nxt < n) & (dist < WE_DIST)
+    lb = r.gather(1, nxt.clamp(max=n - 1))
+    m1 = torch.full_like(lb, -1)
+    return torch.where(ok, lb, m1), torch.where(ok, dist, m1)
+
+
+def stack_features(fin):
+    """--stack: the CONTENTS of the markup stack, not only its depth. For {{templates}},
+    [[links]] and {| tables |}: which kind is open innermost, second and third (one-hot of
+    3 kinds + none each), and how far back the innermost one was opened. (B, W, 13), 0-1."""
+    B, W = fin.shape
+    dev = fin.device
+    a, b = fin[:, :-1], fin[:, 1:]
+    idx = torch.arange(W, device=dev).expand(B, W)
+    lasts = []
+    for o1, o2, c1, c2 in ((123, 123, 125, 125), (91, 91, 93, 93), (123, 124, 124, 125)):
+        op = torch.zeros(B, W, dtype=torch.bool, device=dev)
+        op[:, 1:] = (a == o1) & (b == o2)
+        ev = op.float()
+        ev[:, 1:] -= ((a == c1) & (b == c2)).float()
+        S = ev.cumsum(1)
+        dep = (S - S.clamp(max=0).cummin(1).values).clamp(max=4).long()
+        last = torch.full((B, W), -1, dtype=torch.long, device=dev)
+        for lv in range(1, 5):
+            lo = torch.where(op & (dep == lv), idx, torch.full_like(idx, -1)).cummax(1).values
+            last = torch.where(dep == lv, lo, last)
+        lasts.append(last)                                         # -1: this kind is not open
+    L3 = torch.stack(lasts, -1)                                    # B, W, 3
+    order = L3.argsort(-1, descending=True)                        # most recent opening first
+    feats = []
+    for r in range(3):
+        k = order[..., r]
+        pos = L3.gather(-1, k[..., None]).squeeze(-1)
+        kk = torch.where(pos >= 0, k, torch.full_like(k, 3))
+        feats.append(F.one_hot(kk, 4).float())
+    top = L3.gather(-1, order[..., :1]).squeeze(-1)
+    dist = torch.where(top >= 0, torch.log1p((idx - top).float()) / 10, torch.zeros_like(idx, dtype=torch.float))
+    return torch.cat(feats + [dist[..., None]], -1)
+
+
+N_STACK = 13
 
 
 # ------------------------------------------------------ teacher labels
@@ -1030,9 +1822,9 @@ class RMSNorm(nn.Module):
 
 class SwiGLU(nn.Module):
     """Gated MLP with about the same number of weights as the GELU one (--arch modern)."""
-    def __init__(self, d):
+    def __init__(self, d, mult=1.0):
         super().__init__()
-        h = 64 * ((int(8 * d / 3) + 63) // 64)
+        h = 64 * ((int(8 * d / 3 * mult) + 63) // 64)
         self.w1, self.w2, self.w3 = (nn.Linear(d, h, bias=False), nn.Linear(d, h, bias=False),
                                      nn.Linear(h, d, bias=False))
 
@@ -1041,14 +1833,15 @@ class SwiGLU(nn.Module):
 
 
 class Block(nn.Module):
-    def __init__(self, d, H, dropout, modern=False):
+    def __init__(self, d, H, dropout, modern=False, mlp_mult=1.0):
         super().__init__()
         self.H = H
         norm = RMSNorm if modern else nn.LayerNorm
         self.ln1, self.ln2 = norm(d), norm(d)
         self.qkv, self.proj = nn.Linear(d, 3 * d, bias=not modern), nn.Linear(d, d, bias=not modern)
-        self.mlp = SwiGLU(d) if modern else \
-            nn.Sequential(nn.Linear(d, 4 * d), nn.GELU(), nn.Linear(4 * d, d))
+        hw = 64 * ((int(4 * d * mlp_mult) + 63) // 64)
+        self.mlp = SwiGLU(d, mlp_mult) if modern else \
+            nn.Sequential(nn.Linear(d, hw), nn.GELU(), nn.Linear(hw, d))
         self.drop = nn.Dropout(dropout)
         self.p = dropout
 
@@ -1065,35 +1858,174 @@ class Block(nn.Module):
 
 
 class GPT(nn.Module):
-    def __init__(self, T, d, L, H, dropout, n_extra, rope=False, modern=False, tie=False):
+    def __init__(self, T, d, L, H, dropout, n_extra, rope=False, modern=False, tie=False, inject=(),
+                 inject_mode="proj", groups=(), mtp=1, loop="", gate_pos=False, intent_layer=-1,
+                 intent_feed=False, mlp_mult=1.0, wide_layers=(), wordend=False, ask=False):
         super().__init__()
         self.tok = nn.Embedding(256, d)
         self.pos = None if rope else nn.Embedding(T, d)       # --rope: positions live in attention
         self.rope_dh = d // H if rope else 0
         self.extra = nn.Linear(n_extra, d) if n_extra else None
-        self.blocks = nn.ModuleList(Block(d, H, dropout, modern) for _ in range(L))
+        # --inject 4,8: the memory input is also added before these blocks, each with its
+        # own projection that starts at zero (training starts exactly at the plain injection)
+        self.inject = sorted({int(i) for i in inject if 0 < int(i) <= L}) if n_extra else []   # L = before the output
+        # proj: a new projection per point. gate: the layer-0 projection of each input group
+        # again, times a learned number per (point, group) that starts at zero - one number
+        # per input and layer, so the model shows which input it wants where
+        self.inject_mode = inject_mode if self.inject else "proj"
+        self.groups = [int(w) for w in groups] if self.inject_mode == "gate" else []
+        if self.inject_mode == "gate" and sum(self.groups) != n_extra:
+            raise SystemExit("--inject_mode gate: input groups do not match the memory input")
+        with torch.random.fork_rng(devices=[]):      # same random start as without --inject
+            self.extra_mid = nn.ModuleList(nn.Linear(n_extra, d, bias=False)
+                                           for _ in (self.inject if self.inject_mode == "proj" else []))
+        for m in self.extra_mid:
+            nn.init.zeros_(m.weight)
+        self.inject_gate = nn.Parameter(torch.zeros(len(self.inject), len(self.groups))) \
+            if self.inject_mode == "gate" else None
+        # --gate_pos: the gate numbers also depend on the byte - the model can decide at EACH
+        # position how much to trust each input ("the cache was right for the last bytes").
+        # Starts at zero: training starts exactly at the plain gate.
+        # --delay: an input group can be held at zero until a given step (all on by default)
+        self.register_buffer("group_on", torch.ones(len(self.groups)), persistent=False)
+        self.gate_pos = None
+        if gate_pos and self.inject_mode == "gate":
+            with torch.random.fork_rng(devices=[]):
+                self.gate_pos = nn.ModuleList(nn.Linear(d, len(self.groups)) for _ in self.inject)
+            for m in self.gate_pos:
+                nn.init.zeros_(m.weight)
+                nn.init.zeros_(m.bias)
+        with torch.random.fork_rng(devices=[]):      # --mtp: extra heads for bytes 2..K ahead
+            self.mtp_heads = nn.ModuleList(nn.Linear(d, 256, bias=False) for _ in range(max(0, int(mtp) - 1)))
+        self._z = None
+        # --intent: a head on a middle layer that names the KIND (word class) of the word
+        # being written or coming next - never bytes. Training only; shapes the thinking.
+        self.intent_layer, self._mid = int(intent_layer), None
+        self.intent_head = self.intent_in = None
+        if self.intent_layer >= 0:
+            with torch.random.fork_rng(devices=[]):
+                self.intent_head = nn.Sequential(nn.LayerNorm(d), nn.Linear(d, 256))
+                if intent_feed:
+                    # --intent_feed: the named word class goes back into the stream (an inner
+                    # monologue): the later layers read what kind of word is coming. Starts at zero.
+                    self.intent_in = nn.Linear(256, d, bias=False)
+                    nn.init.zeros_(self.intent_in.weight)
+        # --wordend: on the same middle layer, spell the coming word BACKWARDS - its last
+        # letter (256) and how many bytes until it ends (32). Training only.
+        # --ask: the intention head's guess (which kind of word comes) ASKS the document
+        # memory how such words started here; the answer goes back into the stream (zero-start).
+        self.ask_in, self._ask = None, None
+        if ask and self.intent_layer >= 0:
+            with torch.random.fork_rng(devices=[]):
+                self.ask_in = nn.Linear(257, d, bias=False)
+                nn.init.zeros_(self.ask_in.weight)
+        self.wordend_head = None
+        if wordend and self.intent_layer >= 0:
+            with torch.random.fork_rng(devices=[]):
+                self.wordend_head = nn.Sequential(nn.LayerNorm(d), nn.Linear(d, 256 + WE_DIST))
+        # --wide_mlp / --wide_layers: a bigger MLP ("more room to think") in some blocks only
+        self.blocks = nn.ModuleList(Block(d, H, dropout, modern, mlp_mult if (not wide_layers or i + 1 in wide_layers)
+                                          else 1.0) for i in range(L))
+        self.set_loop(loop)
         self.ln = RMSNorm(d) if modern else nn.LayerNorm(d)
         self.head = nn.Linear(d, 256, bias=not modern)
         if tie:                                   # --tie: output weights = byte embeddings
             nn.init.normal_(self.tok.weight, std=0.02)
             self.head.weight = self.tok.weight
 
+    def set_loop(self, loop):
+        """--loop A:B:K - blocks A..B-1 are run K times in a row (the same weights:
+        more computation, no more parameters). Sets the order the blocks run in."""
+        L = len(self.blocks)
+        self.loop = str(loop or "")
+        self.order = list(range(L))
+        if self.loop:
+            a, b, k = (int(v) for v in self.loop.split(":"))
+            if not (0 <= a < b <= L and k >= 1):
+                raise SystemExit(f"--loop {loop}: needs A:B:K with 0 <= A < B <= {L}")
+            self.order = list(range(a)) + list(range(a, b)) * k + list(range(b, L))
+
+    def gate_term(self, j, h, parts):
+        """What gate point j adds: each input group times its learned number (plus, with
+        --gate_pos, a per-byte correction computed from the current state)."""
+        g = self.inject_gate[j]
+        if self.gate_pos is None:
+            return sum(g[k] * p for k, p in enumerate(parts))
+        dlt = torch.tanh(self.gate_pos[j](F.layer_norm(h, h.shape[-1:])))
+        return sum((g[k] + dlt[..., k:k + 1]) * p for k, p in enumerate(parts))
+
+    def ask_answer(self, h):
+        """--ask: p = which kind of word comes (intention head); answer = sum over kinds of
+        p(kind) * how words of that kind started in the text before the window, plus how much
+        evidence there is. Zero if there is no table (the ask weights start at zero)."""
+        B, T, _ = h.shape
+        A = self._ask
+        if A is None or A.shape[0] != B:
+            if A is not None:
+                print(f"--ask: table for {A.shape[0]} rows, states for {B}: not used", flush=True)
+            return torch.zeros_like(h)
+        p = torch.softmax(self.intent_head(h).float(), -1)                  # (B, T, 256 kinds)
+        M = A.float().view(B, 256, 256)
+        tot = M.sum(-1, keepdim=True)
+        ans = torch.bmm(p, M / (tot + 1.0))                                   # (B, T, 256 letters)
+        ev = torch.bmm(p, torch.log1p(tot)) / 4
+        return self.ask_in(torch.cat([4 * ans, ev], -1).to(h.dtype))
+
     def forward(self, x, extra=None):
         h = self.tok(x)
         if self.pos is not None:
             h = h + self.pos(torch.arange(x.shape[1], device=x.device))
+        parts = None
         if self.extra is not None:
-            h = h + self.extra(extra)
+            if self.inject_mode == "gate":            # one contribution per input group
+                parts = [F.linear(e, w) * self.group_on[k].to(e.dtype) for k, (e, w) in
+                         enumerate(zip(extra.split(self.groups, -1), self.extra.weight.split(self.groups, 1)))]
+                h = h + sum(parts) + self.extra.bias
+            else:
+                h = h + self.extra(extra)
         cs = rope_table(x.shape[1], self.rope_dh, x.device) if self.rope_dh else None
-        for b in self.blocks:
+        mid = dict(zip(self.inject, self.extra_mid))
+        gate = {l: j for j, l in enumerate(self.inject)} if parts is not None else {}
+        self._mid = None
+        for vi, i in enumerate(self.order):
+            b = self.blocks[i]
+            if i in mid:
+                h = h + mid[i](extra)
+            elif i in gate:
+                h = h + self.gate_term(gate[i], h, parts)
             h = b(h, cs)
-        return self.head(self.ln(h))
+            if vi + 1 == self.intent_layer:
+                if self.training:
+                    self._mid = h
+                if self.intent_in is not None:
+                    h = h + self.intent_in(torch.softmax(self.intent_head(h).float(), -1).to(h.dtype))
+                if self.ask_in is not None:
+                    h = h + self.ask_answer(h)
+        L = len(self.blocks)
+        if L in mid:                                  # --inject L: once more right before the output
+            h = h + mid[L](extra)
+        elif L in gate:
+            h = h + self.gate_term(gate[L], h, parts)
+        z = self.ln(h)
+        self._z = z if (self.training and len(self.mtp_heads)) else None
+        self._zf = z                                  # for --out_mix
+        return self.head(z)
 
 
 class Model(nn.Module):
-    def __init__(self, gpt, mode, names, main, use_feat):
+    def __init__(self, gpt, mode, names, main, use_feat, out_mix=False):
         super().__init__()
         self.gpt, self.mode, self.names, self.use_feat = gpt, mode, list(names), use_feat
+        # --out_mix: a mixer at the output, like the ones in the best compressors (paq, cmix):
+        # the final state decides, at every byte, how much of each expert's own prediction
+        # to add to the transformer's answer. Starts at zero (= the model without it).
+        self.register_buffer("expert_on", torch.ones(len(self.names)), persistent=False)   # --delay
+        self.out_mix = None
+        if out_mix and names:
+            with torch.random.fork_rng(devices=[]):
+                self.out_mix = nn.Linear(gpt.head.in_features, len(self.names))
+            nn.init.zeros_(self.out_mix.weight)
+            nn.init.zeros_(self.out_mix.bias)
         if mode == "residual":
             if gpt.head.weight is not gpt.tok.weight:      # with --tie this would erase the embeddings
                 nn.init.zeros_(gpt.head.weight)
@@ -1102,16 +2034,37 @@ class Model(nn.Module):
             # how much of each expert to add; starts as "main expert only"
             self.mix = nn.Parameter(torch.tensor([1.0 if n == main else 0.0 for n in self.names]))
 
+    def mix_term(self, z, logs):
+        """--out_mix: per byte, weights (from the final state z) times each expert's log-probabilities."""
+        w = self.out_mix(z).float() * self.expert_on
+        return sum(w[..., i:i + 1] * logs[n].clamp(min=-16) for i, n in enumerate(self.names))
+
     def forward(self, x, hard=None):
+        self.gpt._ask = getattr(hard[0], "ask", None) if hard is not None else None
         extra = None
         if self.use_feat:
             logs, stats = hard
             extra = torch.cat([logs[n].clamp(min=-16) / 16 for n in self.names] + [stats / 10], -1)
         out = self.gpt(x, extra)
+        if self.out_mix is not None and hard is not None:
+            out = out + self.mix_term(self.gpt._zf, hard[0])
         if self.mode == "residual":
             logs = hard[0]
             out = out + sum(self.mix[i] * logs[n] for i, n in enumerate(self.names))
         return out
+
+
+def parse_layers(spec):
+    """'2-6' or '2,3,4' -> {2, 3, 4, 5, 6} (block numbers, counted from 1); '' -> ()."""
+    out = set()
+    for part in str(spec).split(","):
+        part = part.strip()
+        if "-" in part:
+            a, b = part.split("-")
+            out |= set(range(int(a), int(b) + 1))
+        elif part:
+            out.add(int(part))
+    return tuple(sorted(out))
 
 
 def build_model(a, hm):
@@ -1120,9 +2073,21 @@ def build_model(a, hm):
     if getattr(a, "rope", False) and (a.d // a.heads) % 2:
         raise SystemExit("--rope needs an even --d / --heads")
     gpt = GPT(a.ctx, a.d, a.layers, a.heads, a.dropout, n_extra, rope=getattr(a, "rope", False),
-              modern=getattr(a, "arch", "classic") == "modern", tie=getattr(a, "tie", False))
+              modern=getattr(a, "arch", "classic") == "modern", tie=getattr(a, "tie", False),
+              inject=[x for x in str(getattr(a, "inject", "") or "").split(",") if x.strip()],
+              inject_mode=getattr(a, "inject_mode", "proj") or "proj",
+              groups=[w for _, w in hm.input_groups()] if use_feat else (),
+              mtp=int(getattr(a, "mtp", 1) or 1), loop=getattr(a, "loop", "") or "",
+              intent_layer=(int(getattr(a, "intent_layer", 0) or 0) or max(1, a.layers // 2))
+              if (float(getattr(a, "intent", 0) or 0) > 0 or float(getattr(a, "wordend", 0) or 0) > 0) else -1,
+              wordend=float(getattr(a, "wordend", 0) or 0) > 0,
+              ask=bool(int(getattr(a, "ask", 0) or 0)),
+              intent_feed=bool(int(getattr(a, "intent_feed", 0) or 0)),
+              mlp_mult=float(getattr(a, "wide_mlp", 1.0) or 1.0),
+              wide_layers=parse_layers(getattr(a, "wide_layers", "") or ""),
+              gate_pos=bool(int(getattr(a, "gate_pos", 0) or 0)))
     names, main = (hm.names, hm.main) if hm is not None else ([], None)
-    return Model(gpt, a.mode, names, main, use_feat)
+    return Model(gpt, a.mode, names, main, use_feat, out_mix=bool(int(getattr(a, "out_mix", 0) or 0)))
 
 
 def fit_memory_input(sd, old_args, model, hm):
@@ -1135,17 +2100,59 @@ def fit_memory_input(sd, old_args, model, hm):
         return []
     oc = str(old_args.get("cache_orders", "")) if old_args.get("cache") else ""
     old = hm.input_groups(len([x for x in oc.split(",") if x.strip()]), bool(old_args.get("topic")),
-                          bool(int(old_args.get("class_cache", 0))))
+                          bool(int(old_args.get("class_cache", 0))), bool(int(old_args.get("scoreboard", 0) or 0)),
+                          bool(int(old_args.get("structure", 0) or 0)), int(old_args.get("senses", 0) or 0),
+                          bool(int(old_args.get("related", 0) or 0)),
+                          len([x for x in str(old_args.get("age", "") or "").split(",") if x.strip()]),
+                          bool(int(old_args.get("stack", 0) or 0)))
     new = hm.input_groups()
-    if sum(w for _, w in old) != sd[key].shape[1] or not set(old) <= set(new):
+    new_w = dict(new)
+    E1 = len(model.names)
+    E0 = E1 - (len([n for n, _ in new if n.startswith("log:")]) - len([n for n, _ in old if n.startswith("log:")]))
+
+    def colmap(n, w):
+        """Where the old group's columns go in the new group. The scoreboard and the doubt
+        sense have columns per expert: a new expert (added at the end) gets new columns."""
+        if new_w.get(n) == w:
+            return list(range(w))
+        if n == "stat:score" and w == len(SB_WINDOWS) * (2 * E0 + 1):
+            return [b * (2 * E1 + 1) + (e if e < E0 else (E1 + e - E0 if e < 2 * E0 else 2 * E1))
+                    for b in range(len(SB_WINDOWS)) for e in range(2 * E0 + 1)]
+        if n == "stat:doubt" and w == 4 * E0 + 1:
+            return list(range(3 * E0)) + [3 * E1 + e for e in range(E0)] + [4 * E1]
+        return None
+    maps = {n: colmap(n, w) for n, w in old}
+    if sum(w for _, w in old) != sd[key].shape[1] or any(n not in new_w or m is None for n, m in maps.items()):
         return []                                  # not just added inputs: load_state_dict reports it
     off = lambda groups: {n: (sum(w for _, w in groups[:i]), w) for i, (n, w) in enumerate(groups)}
     o_off, n_off = off(old), off(new)
     W = torch.zeros(model.gpt.extra.weight.shape, dtype=sd[key].dtype, device=sd[key].device)
     for n, (a, w) in o_off.items():
-        W[:, n_off[n][0]:n_off[n][0] + w] = sd[key][:, a:a + w]
+        dst = torch.tensor(maps[n], device=W.device) + n_off[n][0]
+        W[:, dst] = sd[key][:, a:a + w]
     sd[key] = W
-    return [n.split(":")[1] + (" counts" if n.startswith("stat") else "") for n, _ in new if n not in o_off]
+    gk = "gpt.inject_gate"                         # gate mode: one scalar per (layer, input group)
+    if gk in sd and getattr(model.gpt, "inject_gate", None) is not None and \
+            sd[gk].shape[1] == len(old) and model.gpt.inject_gate.shape[1] == len(new):
+        G = torch.zeros(model.gpt.inject_gate.shape, dtype=sd[gk].dtype, device=sd[gk].device)
+        names = [n for n, _ in new]
+        for j, (n, _) in enumerate(old):
+            G[:, names.index(n)] = sd[gk][:, j]
+        sd[gk] = G
+        for key in [k for k in sd if k.startswith("gpt.gate_pos.")]:      # per-position gate rows too
+            new_t = torch.zeros((len(new),) + tuple(sd[key].shape[1:]), dtype=sd[key].dtype, device=sd[key].device)
+            for j, (n, _) in enumerate(old):
+                new_t[names.index(n)] = sd[key][j]
+            sd[key] = new_t
+    old_names = [n for n in model.names if n != "rcache" or int(old_args.get("related", 0) or 0)]
+    for kk in ("out_mix.weight", "out_mix.bias", "mix"):        # a new expert: its mixer rows start at zero
+        if kk in sd and sd[kk].shape[0] == len(old_names) < len(model.names):
+            t = torch.zeros((len(model.names),) + tuple(sd[kk].shape[1:]), dtype=sd[kk].dtype)
+            for j, n in enumerate(old_names):
+                t[model.names.index(n)] = sd[kk][j]
+            sd[kk] = t
+    return [n.split(":")[1] + (" counts" if n.startswith("stat") else "") for n, _ in new if n not in o_off] + \
+        (["scoreboard and doubt columns of the new expert"] if E1 > E0 and ("stat:score" in o_off or "stat:doubt" in o_off) else [])
 
 
 def safe_save(obj, path, tries=3):
@@ -1238,7 +2245,8 @@ def evaluate_detail(model, hm, V, args):
         st = V["starts"][i:i + args.batch]
         x, y, fin = split(gather(V["data"], st, H + T + 1).to(args.device).long(), H)
         wf = gather(V["wf"], st, *hm.wf_span(T)).to(args.device) if V["wf"] is not None else None
-        hard = hm.query(fin, wf, pad=pad_of(st, args.device)) if hm is not None else None
+        hard = hm.query(fin, wf, y=y if getattr(args, "loo_eval", False) else None,
+                        pad=pad_of(st, args.device)) if hm is not None else None
         with torch.autocast(args.device_type, dtype=torch.bfloat16, enabled=args.amp):
             lg = model(x, hard).float()
         b = F.cross_entropy(lg.reshape(-1, 256), y.reshape(-1), reduction="none").reshape(y.shape) / LN2
@@ -1306,7 +2314,21 @@ def evaluate_dynamic(model, hm, V, args):
     Returns bits per byte over the same bytes as the sliding evaluation."""
     model.eval()
     H, T = V["H"], args.ctx
-    params = [p for p in model.parameters() if p.requires_grad]
+    named = [(n, p) for n, p in model.named_parameters() if p.requires_grad]
+    scope = getattr(args, "dyn_scope", "all") or "all"
+    keys = DYN_SCOPES.get(scope)
+    if scope == "late":
+        L = len(model.gpt.blocks)
+        keys = DYN_SCOPES["iface"] + (f"gpt.blocks.{L - 1}.", f"gpt.blocks.{L - 2}.")
+    sel = [(n, p) for n, p in named if keys is None or any(k in n for k in keys)]
+    if not sel:
+        raise SystemExit(f"--dyn_scope {scope}: this model has no such weights")
+    frozen = [p for n, p in named if keys is not None and not any(k in n for k in keys)]
+    for p in frozen:                                # only the chosen weights learn while reading
+        p.requires_grad_(False)
+    params = [p for _, p in sel]
+    if scope != "all":
+        print(f"    --dyn_scope {scope}: {sum(p.numel() for p in params):,} weights adapt while reading")
     start = [p.detach().clone() for p in params]
     rms = args.dyn_mode == "rms"
     if rms:                                        # step size per weight from training text
@@ -1348,7 +2370,17 @@ def evaluate_dynamic(model, hm, V, args):
     with torch.no_grad():                          # leave the model as it was trained
         for p, p0 in zip(params, start):
             p.copy_(p0)
+    for p in frozen:
+        p.requires_grad_(True)
     return bits / n
+
+
+# --dyn_scope: which weights learn while reading (None = all)
+DYN_SCOPES = {"all": None,
+              "gates": ("gpt.inject_gate", "gpt.gate_pos.", "out_mix."),
+              "iface": ("gpt.inject_gate", "gpt.gate_pos.", "out_mix.", "gpt.extra.", "gpt.ln.",
+                        "ln1.", "ln2.", "gpt.head."),
+              "late": None}
 
 
 def filler(hm):
@@ -1612,8 +2644,19 @@ def evaluate_ckpt(args, val):
     a = argparse.Namespace(**ck["args"])
     path = args.load_hard or (ck.get("hard_path") and
                               os.path.join(os.path.dirname(os.path.abspath(args.ckpt)), ck["hard_path"]))
+    if args.lib_path:                              # --related / --age with another library
+        a.lib_path = args.lib_path
+    if getattr(args, "eval_doc_hist", 0):          # a longer document memory, on the frozen model
+        print(f"document memory: {getattr(a, 'doc_hist', 8192)} bytes in training -> {args.eval_doc_hist} now")
+        a.doc_hist = args.eval_doc_hist
+    if getattr(args, "eval_cache_keep", 0):
+        a.cache_keep = args.eval_cache_keep
+    if (getattr(a, "related", 0) or getattr(a, "age", "")) and not os.path.exists(getattr(a, "lib_path", "") or ""):
+        raise SystemExit(f"{args.ckpt} reads a library ({getattr(a, 'lib_path', '')}) that is not there: "
+                         f"run from the project folder or pass --lib_path")
     hm = HardModel.load(path, args.device).set_runtime(a) if path else None
-    print(f"model {args.ckpt} (trained to step {ck.get('step')}) with hard file {path}")
+    print(f"model {args.ckpt} (trained to step {ck.get('step')}) with hard file {path}"
+          f"{' and library ' + a.lib_path if hm is not None and hm.lib is not None else ''}")
     a.dropout = 0.0
     model = build_model(a, hm)
     try:
@@ -1621,6 +2664,9 @@ def evaluate_ckpt(args, val):
     except RuntimeError:
         raise SystemExit("this hard file has different experts than the one the model was trained "
                          "with (build it with the same --order/--long_orders/--words/--teacher)")
+    if args.loop_eval:
+        model.gpt.set_loop(args.loop_eval)
+        print(f"blocks run in the order {model.gpt.order} (--loop_eval {args.loop_eval})")
     model.to(args.device)
     if args.eval_bytes:
         val = val[:args.eval_bytes]
@@ -1762,6 +2808,19 @@ def main(args):
             safe_save(hm.state(), os.path.join(args.out, hard_path))
         build_s = time.time() - t0
         hm.set_runtime(args)
+        if args.related or args.age:                   # the library: the table text as articles
+            lp = args.lib_path or ((os.path.splitext(args.load_hard)[0] if args.load_hard
+                                    else os.path.join(args.out, tag)) + "_lib.pt")
+            if not os.path.exists(lp):
+                if train is None:
+                    raise SystemExit(f"--related / --age: no library at {lp} and no training text to build it")
+                print(f"building the library -> {lp}", flush=True)
+                Library.from_text(train[:hm.n_text or len(train)]).save(lp)
+            args.lib_path = os.path.relpath(lp)
+            hm.set_runtime(args)
+            print(f"library {args.lib_path}: {hm.lib.n_art:,} articles, {len(hm.lib.text):,} bytes"
+                  f"{f' | related: {args.related} x {args.related_bytes} bytes' if args.related else ''}"
+                  f"{f' | age of contexts {hm.age_orders}' if hm.age_orders else ''}")
         print(f"hard model: experts {hm.names} | {hm.n_entries:,} table entries | "
               f"{build_s:.0f}s -> {os.path.join(args.out, hard_path)}")
         if hm.doc_hist:
@@ -1772,7 +2831,10 @@ def main(args):
                   f"{' | topic (word classes so far)' if hm.topic else ''}")
     H = hm.hist if hm is not None else 1
     n_tab = None                       # tables cover only the first n_tab bytes of the training text
-    if hm is not None and train is not None:
+    if hm is not None and train is not None and args.foreign_tables:
+        n_tab = 0                      # the tables were counted from OTHER text: nothing to leave out
+        print("foreign tables: counted from other text than the training text (no leave-one-out)")
+    elif hm is not None and train is not None:
         n = args.table_bytes or hm.n_text or len(train)
         if n < len(train):
             n_tab = n
@@ -1787,6 +2849,10 @@ def main(args):
             raise SystemExit("--train_part and --teacher cannot be combined yet")
         part_lo, part_hi = (0, n_tab) if args.train_part == "tables" else (n_tab, len(train))
         print(f"training windows only from {args.train_part}: bytes {part_lo:,} to {part_hi:,}")
+    if args.train_bytes and train is not None:      # the weights see only the start; the tables see all
+        part_hi = min(part_hi, args.train_bytes)
+        print(f"--train_bytes: training windows only from bytes {part_lo:,} to {part_hi:,} "
+              f"(the tables cover {len(train):,})")
     val_t = torch.from_numpy(val)                                        # uint8: 1 byte per byte
     train_t = torch.from_numpy(train) if train is not None else None
     wf_train = wf_val = None
@@ -1797,6 +2863,10 @@ def main(args):
             wf_train = torch.from_numpy(wf)
         hm.wf_cache = None
         wf_val = torch.from_numpy(word_features(val, hm.cls_of)[0])
+    if getattr(args, "ask", 0) and args.mode not in ("hard", "eval") and args.intent <= 0:
+        raise SystemExit("--ask asks with the intention head: it needs --intent")
+    if args.intent > 0 and args.mode not in ("hard", "eval") and wf_train is None:
+        raise SystemExit("--intent names word classes: it needs --words")
     V = dict(data=val_t, wf=wf_val, H=H,
              starts=val_starts(len(val), H, T, args.eval_windows, args.eval_layout))
 
@@ -1828,26 +2898,65 @@ def main(args):
         ck0 = torch.load(args.init, map_location=args.device, weights_only=False)
         added = fit_memory_input(ck0["model"], ck0.get("args", {}), model, hm)
         try:
-            model.load_state_dict(ck0["model"])
+            res = model.load_state_dict(ck0["model"], strict=False)
+            if res.unexpected_keys or any(not k.startswith(("gpt.extra_mid.", "gpt.inject_gate", "gpt.gate_pos.", "out_mix.",
+                                                              "gpt.intent_head.", "gpt.intent_in.", "gpt.wordend_head.",
+                                                              "gpt.ask_in."))
+                                          for k in res.missing_keys):
+                raise RuntimeError(str(res))
+            if res.missing_keys:
+                print("--init: new parts start at zero / fresh: " +
+                      ", ".join(sorted({k.split(".")[1] if k.startswith("gpt.") else k.split(".")[0]
+                                        for k in res.missing_keys})))
         except RuntimeError:
             raise SystemExit(f"--init {args.init} does not fit: use the same --d/--layers/--heads/--ctx, "
                              f"--hard_feature and the same kinds of table experts")
         print(f"starting from {args.init}" +
               (f" | new memory inputs start at zero weight: {', '.join(added)}" if added else ""))
         del ck0
+    parents = []                                       # --self_teacher: our own earlier models
+    for pth in [x for x in args.self_teacher.split(",") if x.strip()]:
+        ckt = torch.load(pth.strip(), map_location=args.device, weights_only=False)
+        ta = types.SimpleNamespace(**{**vars(args), **ckt.get("args", {})})
+        if int(ta.ctx) < T:
+            raise SystemExit(f"--self_teacher {pth}: its window ({ta.ctx}) is shorter than --ctx {T}")
+        tm = build_model(ta, hm).to(args.device)
+        try:
+            tm.load_state_dict(ckt["model"])
+        except RuntimeError as e:
+            raise SystemExit(f"--self_teacher {pth} does not fit these tables (same table experts, cache "
+                             f"orders, --scoreboard/--structure as when it was trained): {str(e)[:300]}")
+        tm.eval().requires_grad_(False)
+        parents.append(tm)
+        print(f"teacher (own model): {pth} | {sum(p.numel() for p in tm.parameters()) / 1e6:.1f}M params | "
+              f"val BPC {ckt.get('val_bpc', float('nan')):.4f}")
+        del ckt
     n_par = sum(p.numel() for p in model.parameters())
     print(f"transformer: {n_par / 1e6:.2f}M params | mode {args.mode} | hard input "
           f"{model.use_feat} | distill {'alpha ' + str(args.distill_alpha) if teacher else 'off'}")
-    opt = torch.optim.AdamW(model.parameters(), lr=args.lr, betas=(0.9, 0.95), weight_decay=args.weight_decay)
+    if args.wd_skip_1d:                                # no decay for norm gains, biases and gate numbers
+        named = [(n, p) for n, p in model.named_parameters() if p.requires_grad]
+        nod = lambda n, p: p.ndim < 2 or "inject_gate" in n
+        groups = [{"params": [p for n, p in named if not nod(n, p)], "weight_decay": args.weight_decay},
+                  {"params": [p for n, p in named if nod(n, p)], "weight_decay": 0.0}]
+        print(f"--wd_skip_1d: {sum(p.numel() for p in groups[1]['params']):,} weights without decay")
+        opt = torch.optim.AdamW(groups, lr=args.lr, betas=(0.9, 0.95))
+    else:
+        opt = torch.optim.AdamW(model.parameters(), lr=args.lr, betas=(0.9, 0.95), weight_decay=args.weight_decay)
     fl = args.min_lr_frac
     lr_at = lambda s: args.lr * min(1.0, (s + 1) / args.warmup) * \
-        (fl + (1 - fl) * 0.5 * (1 + math.cos(math.pi * min(1.0, s / args.steps))))
+        (fl + (1 - fl) * 0.5 * (1 + math.cos(math.pi * min(1.0, s / max(1, args.steps)))))
 
     gen = torch.Generator().manual_seed(args.seed)
     last_path = os.path.join(args.out, f"{tag}_last.pt")
     start_step, best_vb, best_step, bad_evals, t_offset = 0, float("inf"), 0, 0, 0.0
+    params = list(model.parameters())
+    ema = [p.detach().clone() for p in params] if args.ema else None   # --ema: slow, averaged weights
     if args.resume and os.path.exists(last_path):     # continue a run that stopped
         st = torch.load(last_path, map_location=args.device, weights_only=False)
+        if ema is not None and st.get("ema") is not None:
+            for e, v in zip(ema, st["ema"]):
+                e.copy_(v)
         model.load_state_dict(st["model"])
         opt.load_state_dict(st["opt"])
         gen.set_state(st["gen"].cpu())
@@ -1887,8 +2996,84 @@ def main(args):
     t_start, run_ce, run_kd, run_n, run_nkd = time.time() - t_offset, 0.0, 0.0, 0, 0
     span = H + T + 1
     n_evals, t_loop, secs = 0, time.time(), 0.0
+    warm_ctx = sorted(int(c) for c in str(args.ctx_warmup or "").split(",") if c.strip() and int(c) < T)
+    if warm_ctx and teacher is not None:
+        raise SystemExit("--ctx_warmup cannot be combined with --teacher yet")
+    if warm_ctx and any(T % c for c in warm_ctx):
+        raise SystemExit(f"--ctx_warmup: every length must divide --ctx {T}")
+
+    def ctx_at(step):
+        """--ctx_warmup 64,128,256: the first --ctx_warmup_frac of the steps train on these
+        shorter windows in turn (same bytes per step), then on full --ctx windows."""
+        n_w = int(args.ctx_warmup_frac * args.steps)
+        if not warm_ctx or step >= n_w:
+            return T
+        return warm_ctx[min(len(warm_ctx) - 1, step * len(warm_ctx) // max(1, n_w))]
+
+    def intent_scale(step):
+        """--intent_anneal 0.2,0.4: the helper heads pull fully for the first 20% of the steps,
+        then less and less, and not at all from 40% on (they shape the young model only)."""
+        if not args.intent_anneal:
+            return 1.0
+        a, b = (float(v) for v in args.intent_anneal.split(","))
+        f = step / max(1, args.steps)
+        return 1.0 if f <= a else max(0.0, 1.0 - (f - a) / max(1e-9, b - a))
+
+    def intent_w(step):
+        return args.intent * intent_scale(step)
+
+    def mem_drop_at(step):
+        """--mem_drop_end: memory dropout moves from --mem_drop to this value over training."""
+        if args.mem_drop_end < 0:
+            return args.mem_drop
+        return args.mem_drop + (args.mem_drop_end - args.mem_drop) * step / max(1, args.steps)
+
+    if warm_ctx:
+        print(f"short windows first: {warm_ctx} bytes over the first {args.ctx_warmup_frac:.0%} of steps, then {T}")
+    if args.mem_drop_end >= 0:
+        print(f"memory dropout {args.mem_drop:g} -> {args.mem_drop_end:g} over training")
+
+    def ema_swap():
+        """Exchange the model's weights with the averaged ones (for evaluating and saving)."""
+        with torch.no_grad():
+            for p, e in zip(params, ema):
+                tmp = p.detach().clone()
+                p.copy_(e)
+                e.copy_(tmp)
+
+    if ema is not None:
+        print(f"--ema {args.ema}: validation, the best model and the final scores use averaged weights")
+    delays, gnames = [], [n for n, _ in hm.input_groups()] if hm is not None else []
+    if args.delay:
+        if hm is None or getattr(model.gpt, "inject_mode", "") != "gate":
+            raise SystemExit("--delay needs the memory with --inject ... --inject_mode gate")
+        for item in args.delay.split(","):
+            name, st_ = item.strip().rsplit(":", 1)
+            keys = ["struct", "score", "doubt"] if name == "senses" else [name]
+            idx = [i for i, gn in enumerate(gnames) if gn.split(":", 1)[1] in keys]
+            if not idx:
+                raise SystemExit(f"--delay: no memory input called '{name}' (inputs: {', '.join(gnames)})")
+            delays.append((int(st_), idx, [model.names.index(k) for k in keys if k in model.names]))
+            print(f"--delay: {', '.join(gnames[i] for i in idx)} start at step {int(st_):,}")
+
+    def set_delays(step):
+        on, eon = torch.ones(len(gnames)), torch.ones(len(model.names))
+        for st_, idx, eidx in delays:
+            if step < st_:
+                on[idx] = 0
+                eon[eidx] = 0
+        model.gpt.group_on.copy_(on)
+        model.expert_on.copy_(eon)
+
+    lie_names = list(hm.names) if (args.mem_lie and hm is not None) else []
     for step in range(start_step, args.steps + 1):
-        if step % args.eval_every == 0 or step == args.steps:
+        if delays:
+            set_delays(step)
+        _dn, _du = (int(v) for v in (args.dense or "0,0").split(","))
+        _dense = bool(_dn) and step <= _du and step % _dn == 0
+        if step % args.eval_every == 0 or step == args.steps or _dense:
+            if ema is not None:
+                ema_swap()
             vb = evaluate(model, hm, V, args)["model"]
             tb = run_ce / run_n / LN2 if run_n else float("nan")
             secs = time.time() - t_start + build_s
@@ -1928,9 +3113,15 @@ def main(args):
                              if step > start_step else None,
                              "gpu_gb": torch.cuda.max_memory_allocated() / 2 ** 30
                              if torch.cuda.is_available() else None}, step)
+            if fresh and step and ((args.snapshot_every and step % args.snapshot_every == 0) or _dense):
+                safe_save({"model": model.state_dict(), "args": vars(args), "hard_path": hard_path,
+                           "step": step, "val_bpc": vb}, os.path.join(args.out, f"{tag}_step{step}.pt"))
+            if ema is not None:
+                ema_swap()                                    # back to the training weights
             n_evals += 1
             if args.save_every and (n_evals % args.save_every == 0 or step == args.steps):
                 safe_save({"model": model.state_dict(), "opt": opt.state_dict(), "gen": gen.get_state(),
+                           "ema": [e.detach() for e in ema] if ema is not None else None,
                            "rng": torch.get_rng_state(),
                            "cuda_rng": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None,
                            "step": step, "best_vb": best_vb, "best_step": best_step,
@@ -1943,16 +3134,33 @@ def main(args):
             break
 
         use_t = teacher is not None and torch.rand(1, generator=gen).item() < args.teacher_frac
-        lo, hi = part_lo, (teacher.L if use_t else part_hi) - span
-        starts = torch.randint(lo, hi, (args.batch,), generator=gen).tolist()
-        x, y, fin = split(gather(train_t, starts, span).to(args.device).long(), H)
-        wf = gather(wf_train, starts, *hm.wf_span(T)).to(args.device) if wf_train is not None else None
-        tl = teacher.get(starts, H + 1, T, args.device) if teacher is not None else None
+        Ts = ctx_at(step)                             # --ctx_warmup: shorter windows first
+        Bs, span_s = args.batch * T // Ts, H + Ts + 1   # the same number of bytes per step
+        lo, hi = part_lo, (teacher.L if use_t else part_hi) - span_s
+        starts = torch.randint(lo, hi, (Bs,), generator=gen).tolist()
+        x, y, fin = split(gather(train_t, starts, span_s).to(args.device).long(), H)
+        wf = gather(wf_train, starts, *hm.wf_span(Ts)).to(args.device) if wf_train is not None else None
+        tl = teacher.get(starts, H + 1, Ts, args.device) if teacher is not None else None
         lw = None if n_tab is None else \
-            (torch.tensor(starts, device=args.device) + span <= n_tab)
-        hard = hm.query(fin, wf, y, tl, loo_w=lw) if hm is not None else None
-        if hm is not None and args.mem_drop > 0:
-            hard = hm.degrade(*hard, args.mem_drop)
+            (torch.tensor(starts, device=args.device) + span_s <= n_tab)
+        if lie_names:                                 # --mem_lie: one memory lies on a few positions
+            hm.liar = {"name": random.Random(step).choice(lie_names), "p": args.mem_lie, "seed": step}
+        arts = None
+        if hm is not None and hm.lib is not None:      # --related / --age: which article is being read
+            pq = torch.tensor(starts, device=args.device)[:, None] + H + torch.arange(Ts, device=args.device)
+            arts = hm.lib.art_of(pq)
+            if lw is not None:
+                arts = torch.where(lw[:, None], arts, torch.full_like(arts, -1))
+        hard = hm.query(fin, wf, y, tl, loo_w=lw, arts=arts) if hm is not None else None
+        if lie_names:
+            hm.liar = None
+        p_par = None
+        if parents:                                   # the teachers see the full, undamaged memory
+            with torch.no_grad(), torch.autocast(args.device_type, dtype=torch.bfloat16, enabled=args.amp):
+                p_par = sum(F.softmax(tm(x, hard).float(), -1) for tm in parents) / len(parents)
+        md = mem_drop_at(step)
+        if hm is not None and md > 0:
+            hard = hm.degrade(*hard, md)
         for g in opt.param_groups:
             g["lr"] = lr_at(step)
         with torch.autocast(args.device_type, dtype=torch.bfloat16, enabled=args.amp):
@@ -1960,6 +3168,35 @@ def main(args):
         logits = logits.float()
         ce = F.cross_entropy(logits.reshape(-1, 256), y.reshape(-1))
         loss = ce
+        if args.mtp > 1 and model.gpt._z is not None:   # also predict bytes 2..K ahead (training only)
+            z = model.gpt._z
+            extra_ce = [F.cross_entropy(hd(z[:, :-j]).float().reshape(-1, 256), y[:, j:].reshape(-1))
+                        for j, hd in enumerate(model.gpt.mtp_heads, start=1)]
+            loss = loss + args.mtp_weight * sum(extra_ce) / len(extra_ce)
+        iw = intent_w(step)
+        if args.wordend > 0 and model.gpt._mid is not None:     # spell the coming word backwards
+            r = gather(train_t, starts, Ts + WE_DIST + 8, H + 1).to(args.device).long()
+            t_lb, t_d = wordend_targets(r, Ts)
+            o = model.gpt.wordend_head(model.gpt._mid).float()
+            wl = 0.0
+            if bool((t_lb >= 0).any()):
+                wl = F.cross_entropy(o[..., :256].reshape(-1, 256), t_lb.reshape(-1), ignore_index=-1) + \
+                     F.cross_entropy(o[..., 256:].reshape(-1, WE_DIST), t_d.reshape(-1), ignore_index=-1)
+            loss = loss + args.wordend * intent_scale(step) * wl
+        if iw > 0 and model.gpt._mid is not None:      # the kind of the coming word
+            over = max(starts) + H + 1 + Ts + 41 - len(wf_train)         # the very end of the text: pad
+            src_wf = wf_train if over <= 0 else torch.cat([wf_train, torch.zeros(over, 4, dtype=wf_train.dtype)])
+            wfi = gather(src_wf, starts, Ts + 41, H + 1).to(args.device).long()
+            tgt = intent_targets(wfi, Ts)
+            if bool((tgt >= 0).any()):
+                il = F.cross_entropy(model.gpt.intent_head(model.gpt._mid).float().reshape(-1, 256),
+                                     tgt.reshape(-1), ignore_index=-1)
+                loss = loss + iw * il
+        if p_par is not None and args.self_alpha > 0:
+            kd = -(p_par * F.log_softmax(logits, -1)).sum(-1).mean()
+            loss = loss + args.self_alpha * (kd - ce)        # = (1-a)*ce + a*kd for the next byte
+            run_kd += kd.item()
+            run_nkd += 1
         if tl is not None and args.distill_alpha > 0:
             tb_, tp_ = tl
             mask = tp_.sum(-1) > 0
@@ -1973,6 +3210,10 @@ def main(args):
         loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         opt.step()
+        if ema is not None:
+            with torch.no_grad():
+                dcy = min(args.ema, (1 + step) / (10 + step))
+                torch._foreach_lerp_(ema, [p.detach() for p in params], 1 - dcy)
         run_ce += ce.item()
         run_n += 1
     f.close()
@@ -2040,6 +3281,10 @@ def build_parser():
                     help="--dyn_mode rms: training windows used for the step sizes")
     ap.add_argument("--eval_bytes", type=int, default=0,
                     help="--mode eval: score only the first N bytes of the text (quick tuning)")
+    ap.add_argument("--dyn_scope", choices=["all", "iface", "gates", "late"], default="all",
+                    help="dynamic evaluation: which weights learn while reading. all; iface = gates + memory "
+                         "projection + all norm gains + output head; gates = the gate numbers and the per-byte "
+                         "gate matrix (--gate_pos, ~9k weights); late = iface + the last two layers")
     ap.add_argument("--dyn_batch", type=int, default=1,
                     help="dynamic evaluation: windows scored before each step (1 = most exact, slowest)")
     ap.add_argument("--slide_eval", action="store_true",
@@ -2055,9 +3300,62 @@ def build_parser():
     ap.add_argument("--long_min", type=int, default=2, help="keep long contexts seen at least this often")
     ap.add_argument("--words", action="store_true", help="add the word-class expert")
     ap.add_argument("--vocab", type=int, default=50000, help="words that get a class")
-    ap.add_argument("--class_source", choices=["cooc", "embed", "both"], default="",
+    ap.add_argument("--self_teacher", default="",
+                    help="learn again from our OWN earlier model(s): comma-separated checkpoints trained "
+                         "with the same tables. The new model learns from the real next byte and from "
+                         "the teachers' averaged probabilities (born-again training; no outside data)")
+    ap.add_argument("--self_alpha", type=float, default=0.5, help="--self_teacher: weight of the teachers")
+    ap.add_argument("--ema", type=float, default=0.0,
+                    help="keep an average of the weights over training (e.g. 0.999) and use it for "
+                         "validation, the best model and the scores: what stays when the noise of "
+                         "single steps is averaged out. 0 = off")
+    ap.add_argument("--loop", default="",
+                    help="A:B:K - run blocks A..B-1 K times in a row (same weights, more computation), "
+                         "e.g. 2:6:2 for 8 layers")
+    ap.add_argument("--loop_eval", default="",
+                    help="--mode eval: run the loop this way instead (e.g. 2:6:3 = more thinking at test time)")
+    ap.add_argument("--mtp", type=int, default=1,
+                    help="multi-byte prediction: also train small heads that predict the byte 2..K steps "
+                         "ahead from the last layer, so the model has to plan (only the normal head is used "
+                         "for scoring). 1 = off; try 4")
+    ap.add_argument("--mtp_weight", type=float, default=0.3, help="--mtp: weight of the extra heads' loss")
+    ap.add_argument("--senses", type=int, default=0,
+                    help="1 = structure facts + a scoreboard over the last 4/16/64 bytes (mean bits and "
+                         "how often each expert's first choice was right), loud enough to be used")
+    ap.add_argument("--out_mix", type=int, default=0,
+                    help="1 = a mixer at the output: per byte, how much of each expert's own prediction "
+                         "to add to the transformer's answer (like paq/cmix mixers; starts at zero)")
+    ap.add_argument("--gate_pos", type=int, default=0,
+                    help="--inject_mode gate: 1 = the gate also depends on the byte (whom to trust HERE)")
+    ap.add_argument("--structure", type=int, default=0,
+                    help="1: give the transformer where it is in the page (inside a template, link or "
+                         "table, kind of line), computed over the whole document history")
+    ap.add_argument("--scoreboard", type=int, default=0,
+                    help="give the transformer each expert's average bits on the last N bytes read "
+                         "(which memory was right just now), e.g. 64; 0 = off")
+    ap.add_argument("--ctx_warmup", default="",
+                    help="train on shorter windows first, e.g. 64,128,256 (each must divide --ctx); "
+                         "the batch grows so each step still sees the same number of bytes")
+    ap.add_argument("--ctx_warmup_frac", type=float, default=0.2,
+                    help="--ctx_warmup: share of the steps spent on the shorter windows")
+    ap.add_argument("--mem_drop_end", type=float, default=-1,
+                    help="memory dropout changes linearly from --mem_drop to this value over training "
+                         "(e.g. 0.0 -> 0.2: rely on the memory early, learn more by itself later)")
+    ap.add_argument("--inject", default="",
+                    help="also add the memory input before these blocks, e.g. 4,8 (each with its own "
+                         "projection, starting at zero); --layers itself = right before the output. "
+                         "analyze.py shows which layer uses which input")
+    ap.add_argument("--inject_mode", choices=["proj", "gate"], default="proj",
+                    help="--inject: proj = a new projection per point; gate = the same projection as at "
+                         "the input, one learned weight per input and point (starts at zero)")
+    ap.add_argument("--class_source", choices=["cooc", "embed", "both", "pos"], default="",
                     help="word vectors for the classes: corpus co-occurrence, --embed_model, or both "
                          "(default: embed if --embed_model is given, else cooc)")
+    ap.add_argument("--sub_source", choices=["same", "wide", "random"], default="same",
+                    help="--fine_classes: sub-classes from the same word vectors (same), or by meaning: "
+                         "words that occur in the same stretch of text (wide). Both from the training text")
+    ap.add_argument("--pos_bytes", type=int, default=20_000_000,
+                    help="--class_source pos: training bytes tagged to find each word's usual type")
     ap.add_argument("--fine_classes", action="store_true",
                     help="split every word class into up to 254 sub-classes (previous word in more detail)")
     ap.add_argument("--exact_words", type=int, default=2000,
@@ -2084,6 +3382,55 @@ def build_parser():
                     help="1: a second cache keyed by the classes of the previous words (needs --words)")
     ap.add_argument("--cache_keep", type=int, default=8,
                     help="cache: use the most recent N earlier occurrences of a context")
+    ap.add_argument("--related", type=int, default=0,
+                    help="K > 0: related-articles memory - before each window the K library articles most "
+                         "like the current one (from the text before the window) are looked up, and an "
+                         "expert 'rcache' copies from them like the document cache (needs --cache)")
+    ap.add_argument("--related_bytes", type=int, default=4096, help="bytes taken from each related article")
+    ap.add_argument("--related_links", type=float, default=0.0,
+                    help="the link graph: articles the current one links to ([[Title]], so far) get this "
+                         "bonus on top of their word likeness (0.3 = strong; the 'RDF' of enwik8)")
+    ap.add_argument("--rcache_min", type=int, default=0,
+                    help="the related-articles expert skips contexts shorter than this (e.g. 6: faster; "
+                         "short matches in OTHER articles are mostly noise)")
+    ap.add_argument("--related_dim", type=int, default=16384, help="word buckets of the article vectors")
+    ap.add_argument("--related_min", type=int, default=1024,
+                    help="shorter articles (redirects, stubs) are never offered")
+    ap.add_argument("--stack", type=int, default=0,
+                    help="1: sense of the markup stack's CONTENTS - which of {{ [[ {| is open innermost, "
+                         "second, third (the structure sense only gives depths)")
+    ap.add_argument("--intent", type=float, default=0.0,
+                    help="weight of an extra training loss: a head on a middle layer names the word "
+                         "class of the word being written or coming next (needs --words)")
+    ap.add_argument("--intent_layer", type=int, default=0, help="after which block (0 = the middle)")
+    ap.add_argument("--intent_anneal", default="",
+                    help="e.g. 0.2,0.4: --intent and --wordend pull fully for the first 20%% of the steps, "
+                         "fade out until 40%%, then are off (shape the young model, no tax later)")
+    ap.add_argument("--ask", type=int, default=0,
+                    help="1: the intention head ASKS the document memory: 'a word of this kind comes - "
+                         "how did such words start in the text before?'; the answer goes back into the "
+                         "stream after that block (zero-start). Needs --intent and --words")
+    ap.add_argument("--wordend", type=float, default=0.0,
+                    help="weight of an extra training loss on the middle layer: spell the coming word "
+                         "backwards - its last letter and how far away it ends (no --words needed)")
+    ap.add_argument("--eval_doc_hist", type=int, default=0,
+                    help="--mode eval: let the document memory look back this many bytes instead of what "
+                         "the model was trained with (only past bytes; e.g. 32768)")
+    ap.add_argument("--eval_cache_keep", type=int, default=0,
+                    help="--mode eval: use this many earlier occurrences per context (default: as trained)")
+    ap.add_argument("--wide_mlp", type=float, default=1.0,
+                    help="MLP width factor (1 = normal); with --wide_layers only in those blocks")
+    ap.add_argument("--wide_layers", default="",
+                    help="e.g. 2-6: the blocks that get the --wide_mlp factor (default: all)")
+    ap.add_argument("--intent_feed", type=int, default=0,
+                    help="1: feed the intention head's word-class guess back into the stream after that "
+                         "block (zero-start), so later layers can use it - also when reading, not only in training")
+    ap.add_argument("--age", default="",
+                    help="e.g. 4,8: 'when was this learned' sense - for the last 4 and 8 bytes, in how many "
+                         "library articles they occur and where in the text they were first and last seen")
+    ap.add_argument("--lib_path", default="",
+                    help="the library file for --related / --age (default: next to the hard file, "
+                         "built from the table text if missing)")
     ap.add_argument("--topic", action="store_true",
                     help="extra input: how often each word class occurred in this text so far "
                          "(needs --words; experimental, no gain in a small test)")
@@ -2095,6 +3442,15 @@ def build_parser():
                     help="the tables cover only the first N bytes of the training text (0 = all). "
                          "Lets the transformer train on more text than fits into the tables; with "
                          "--load_hard of an older file, N = its 'data: N train bytes'")
+    ap.add_argument("--loo_eval", action="store_true",
+                    help="--mode eval on text that is IN the tables: leave each byte's own count out "
+                         "(as in training), so the score is knowledge, not the byte remembering itself")
+    ap.add_argument("--train_bytes", type=int, default=0,
+                    help="the transformer trains only on the first N bytes of the training text, while "
+                         "the tables count all of it: the rest is known ONLY to the memory (deletable)")
+    ap.add_argument("--foreign_tables", type=int, default=0,
+                    help="1: the --load_hard tables (and --lib_path library) were counted from OTHER text "
+                         "than --data, so no leave-one-out (e.g. twohop.py: facts only in the memory)")
     ap.add_argument("--train_part", choices=["all", "tables", "rest"], default="all",
                     help="with --table_bytes: train on all text, only on the counted text, or only "
                          "on the rest (text the tables have never seen: exactly the test situation)")
@@ -2106,9 +3462,24 @@ def build_parser():
     ap.add_argument("--build_chunk", type=int, default=1 << 24, help="positions counted per chunk")
     ap.add_argument("--init", default="", help="start training from this *_best.pt (fine-tuning)")
     ap.add_argument("--resume", action="store_true", help="continue this --tag from its *_last.pt")
+    ap.add_argument("--delay", default="",
+                    help="memory inputs that start only later, e.g. 'senses:5000,cache:2000' (held at zero "
+                         "before that step). Names: an expert (ngram, ngram_long, word, cache, ccache, ...), "
+                         "tables, struct, score, doubt, or senses (= struct+score+doubt). Needs --inject_mode gate")
+    ap.add_argument("--mem_lie", type=float, default=0.0,
+                    help="training: on this share of positions one memory (a different one each step) "
+                         "confidently gives a WRONG byte, so the model learns to doubt single predictions")
+    ap.add_argument("--snapshot_every", type=int, default=0,
+                    help="also keep the (averaged) model every N steps as <tag>_step<N>.pt, to study how "
+                         "the model changes during training (about 110 MB each; 0 = off)")
+    ap.add_argument("--dense", default="",
+                    help="e.g. 2000,20000: also evaluate AND keep a snapshot every 2000 steps up to step "
+                         "20000 (to watch the workspace being born), then the normal rhythm")
     ap.add_argument("--save_every", type=int, default=4, help="save *_last.pt every N evals (0 = never)")
     ap.add_argument("--min_lr_frac", type=float, default=0.1, help="learning rate at the end, as a share of --lr")
     ap.add_argument("--weight_decay", type=float, default=0.1)
+    ap.add_argument("--wd_skip_1d", type=int, default=0,
+                    help="1 = no weight decay on norm gains, biases and gate numbers (standard practice)")
     ap.add_argument("--final_eval_windows", type=int, default=0,
                     help="after training, score the best model on this many windows (81920 = all 20 MB)")
     ap.add_argument("--test_mb", type=int, default=0,

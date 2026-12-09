@@ -1,0 +1,43 @@
+# Round 14: doubt, liars, timing (your curriculum idea), related articles and the age of knowledge.
+# 'base' = the full silver recipe + long contexts kept when seen once (round 12's winner).
+# The last column shows bits per byte on FIRST LETTERS of words (the biggest remaining cost).
+#
+#   python ab.py r14.txt --folder ab_r14 --prefix r14
+#
+@common --data data/enwik8.train --val_file data/enwik8.valid --d 512 --layers 8 --heads 8 --ctx 512 --batch 32 --steps 20000 --lr 0.0009 --warmup 2000 --dropout 0.2 --rope --arch modern --hard_feature --words --cache --cache_keep 8 --doc_hist 8192 --cache_orders 2,3,4,5,6,8,10,12,16,24 --mem_drop 0.05 --eval_every 1000 --patience 0 --sample 0 --ctx_warmup 64,128,256 --ctx_warmup_frac 0.1 --inject 6,7,8 --inject_mode gate --gate_pos 1 --out_mix 1 --mtp 4 --ema 0.999 --senses 1 --class_cache 1 --wd_skip_1d 1 --final_eval_windows 512
+
+@tables w6lm1 --words --fine_classes --sub_source wide --cache --order 6 --long_min 1
+
+base         | w6lm1 | --snapshot_every 2000
+
+# doubt senses: how sure is each memory, and do the others agree? (fixes the weakness of the liar test)
+doubt        | w6lm1 | --senses 2
+# train with a few confident liars, so the model learns to doubt single predictions
+lie2         | w6lm1 | --mem_lie 0.02
+doubt_lie    | w6lm1 | --senses 2 --mem_lie 0.02
+
+# timing: the senses start later (at 25% / 50% of training) instead of from the start
+senses_at25  | w6lm1 | --delay senses:5000
+senses_at50  | w6lm1 | --delay senses:10000
+# simple first: n-grams only, then words and caches (at 10%), then the senses (at 20%)
+staged       | w6lm1 | --delay word:2000,cache:2000,ccache:2000,senses:4000
+
+# related articles (semantic memory): before each window, the 2 (or 4) library articles most like
+# the one being read are looked up - from the text BEFORE the window, never the article itself -
+# and a new memory 'rcache' copies from them like the document cache
+related      | w6lm1 | --related 2
+related4     | w6lm1 | --related 4 --related_bytes 2048
+# when was this learned: in how many articles the last 4 / 8 bytes occur, and where in the
+# library they were first and last seen (a sense, not a prediction)
+age          | w6lm1 | --age 4,8
+related_age  | w6lm1 | --related 2 --age 4,8
+# semantics later (the child-learning idea): the related articles only switch on at 25%
+related_late | w6lm1 | --related 2 --delay rcache:5000
+
+# --- grammar and intention (after the J-space paper and the Chomsky idea)
+# the markup stack's CONTENTS, not only its depth: which of {{ [[ {| is open innermost, 2nd, 3rd
+stack        | w6lm1 | --stack 1
+# intention head: a middle layer also has to name the KIND (word class) of the word being
+# written or coming next - never bytes, training only. Does it shape the "thinking"?
+intent       | w6lm1 | --intent 0.1
+intent_l3    | w6lm1 | --intent 0.1 --intent_layer 3

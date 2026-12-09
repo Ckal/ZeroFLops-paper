@@ -1,0 +1,21 @@
+data: 1,503,757 train bytes, 1,392,037 val bytes
+building the hard model ...
+  ngram orders 1..6: 423,617 entries, 0s
+  long contexts [8, 12, 16] (seen >= 1x): 1,697,119 entries, 0s
+word classes: 13,655 words -> 243 classes with sub-classes (co-occurrence), 1s
+   class   2: page netriaplai baibi purithe nezothi cedrai louvi shaikia degei demei
+   class   4: a
+   class  14: text is
+   class  25: person company city companies
+  word contexts: 559,520 entries, 0s
+hard model: experts ['ngram_o2', 'ngram', 'ngram_long', 'word', 'cache'] | 2,680,256 table entries | 2s -> runs\ab_thkclo_hard.pt
+document memory: looks back 8192 bytes | cache contexts [2, 3, 4, 6, 8, 12, 16]
+  ngram_o2    val BPC 7.4620
+  ngram       val BPC 8.2762   <- main
+  ngram_long  val BPC 8.2586
+  word        val BPC 4.8472
+  cache       val BPC 1.3522
+  ngram_long blended with 10% cache: val BPC 2.4518  (-5.8067)
+  ngram_long blended with 20% cache: val BPC 2.0171  (-6.2414)
+  ngram_long blended with 30% cache: val BPC 1.7512  (-6.5074)
+saved -> runs\ab_thkclo_best.pt

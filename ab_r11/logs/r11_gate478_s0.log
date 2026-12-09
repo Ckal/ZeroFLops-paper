@@ -1,0 +1,30 @@
+data: 90,000,000 train bytes, 5,000,000 val bytes
+hard model loaded from runs\ab_word6_hard.pt
+hard model: experts ['ngram_o2', 'ngram', 'ngram_long', 'word', 'cache', 'ccache'] | 114,299,960 table entries | 1s -> runs\ab_word6_hard.pt
+document memory: looks back 8192 bytes | cache contexts [2, 3, 4, 5, 6, 8, 10, 12, 16, 24] | class cache
+transformer: 27.20M params | mode alone | hard input True | distill off
+short windows first: [64, 128, 256] bytes over the first 10% of steps, then 512
+--ema 0.999: validation, the best model and the final scores use averaged weights
+step      0 |       4s | train nan | val BPC 8.3639  * saved
+step   1000 |      83s | train 2.4605 | val BPC 1.5348 | 0.4h left  * saved
+step   2000 |     162s | train 1.4778 | val BPC 1.3846 | 0.4h left  * saved
+step   3000 |     244s | train 1.3582 | val BPC 1.3126 | 0.4h left  * saved
+step   4000 |     325s | train 1.3046 | val BPC 1.2750 | 0.4h left  * saved
+step   5000 |     407s | train 1.2714 | val BPC 1.2526 | 0.3h left  * saved
+step   6000 |     488s | train 1.2487 | val BPC 1.2378 | 0.3h left  * saved
+step   7000 |     569s | train 1.2348 | val BPC 1.2255 | 0.3h left  * saved
+step   8000 |     650s | train 1.2195 | val BPC 1.2153 | 0.3h left  * saved
+step   9000 |     731s | train 1.2105 | val BPC 1.2069 | 0.2h left  * saved
+step  10000 |     812s | train 1.1986 | val BPC 1.1996 | 0.2h left  * saved
+step  11000 |     894s | train 1.1824 | val BPC 1.1921 | 0.2h left  * saved
+step  12000 |     975s | train 1.1771 | val BPC 1.1852 | 0.2h left  * saved
+step  13000 |    1057s | train 1.1691 | val BPC 1.1790 | 0.2h left  * saved
+step  14000 |    1138s | train 1.1604 | val BPC 1.1741 | 0.1h left  * saved
+step  15000 |    1219s | train 1.1521 | val BPC 1.1697 | 0.1h left  * saved
+step  16000 |    1301s | train 1.1501 | val BPC 1.1660 | 0.1h left  * saved
+step  17000 |    1381s | train 1.1403 | val BPC 1.1626 | 0.1h left  * saved
+step  18000 |    1462s | train 1.1368 | val BPC 1.1600 | 0.0h left  * saved
+step  19000 |    1543s | train 1.1280 | val BPC 1.1576 | 0.0h left  * saved
+step  20000 |    1625s | train 1.1314 | val BPC 1.1555  * saved
+best val BPC 1.1555 at step 20000 -> runs\r11_gate478_s0_best.pt
+log -> runs\r11_gate478_s0.csv

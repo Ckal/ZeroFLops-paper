@@ -1,0 +1,28 @@
+data: 90,000,000 train bytes, 5,000,000 val bytes
+hard model loaded from runs/p_e8_tab_hard.pt
+hard model: experts ['ngram_o2', 'ngram', 'ngram_long', 'word', 'cache'] | 81,785,402 table entries | 1s -> runs\p_e8_tab_hard.pt
+document memory: looks back 8192 bytes | cache contexts [2, 3, 4, 5, 6, 8, 10, 12, 16, 24]
+transformer: 27.02M params | mode alone | hard input True | distill off
+step      0 |      10s | train nan | val BPC 8.2729  * saved
+step   1000 |     643s | train 2.5749 | val BPC 1.6364 | 3.4h left  * saved
+step   2000 |    1009s | train 1.5386 | val BPC 1.5059 | 2.5h left  * saved
+step   3000 |    1073s | train 1.4282 | val BPC 1.4047 | 1.7h left  * saved
+step   4000 |    1136s | train 1.3573 | val BPC 1.3561 | 1.3h left  * saved
+step   5000 |    1200s | train 1.3239 | val BPC 1.3295 | 1.0h left  * saved
+step   6000 |    1262s | train 1.2949 | val BPC 1.3078 | 0.8h left  * saved
+step   7000 |    1326s | train 1.2780 | val BPC 1.2950 | 0.7h left  * saved
+step   8000 |    1551s | train 1.2613 | val BPC 1.2817 | 0.6h left  * saved
+step   9000 |    2127s | train 1.2481 | val BPC 1.2659 | 0.7h left  * saved
+step  10000 |    2454s | train 1.2345 | val BPC 1.2535 | 0.7h left  * saved
+step  11000 |    2518s | train 1.2230 | val BPC 1.2439 | 0.6h left  * saved
+step  12000 |    2582s | train 1.2123 | val BPC 1.2390 | 0.5h left  * saved
+step  13000 |    2642s | train 1.1993 | val BPC 1.2261 | 0.4h left  * saved
+step  14000 |    2701s | train 1.1940 | val BPC 1.2164 | 0.3h left  * saved
+step  15000 |    2760s | train 1.1847 | val BPC 1.2115 | 0.3h left  * saved
+step  16000 |    2821s | train 1.1764 | val BPC 1.2030 | 0.2h left  * saved
+step  17000 |    2885s | train 1.1705 | val BPC 1.1984 | 0.1h left  * saved
+step  18000 |    2949s | train 1.1587 | val BPC 1.1931 | 0.1h left  * saved
+step  19000 |    3013s | train 1.1580 | val BPC 1.1903 | 0.0h left  * saved
+step  20000 |    3077s | train 1.1563 | val BPC 1.1877  * saved
+best val BPC 1.1877 at step 20000 -> runs\ab_mtp4_s0_best.pt
+log -> runs\ab_mtp4_s0.csv

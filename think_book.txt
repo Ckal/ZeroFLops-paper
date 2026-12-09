@@ -1,0 +1,12 @@
+# thinkworld.py BOOK: the facts are in the text, fresh names in every note. Score with:
+#   python thinkworld.py score --book --feat runs/thb_base_s0_best.pt runs/thb_wide_s0_best.pt
+#   python thinkworld.py score --book --feat "runs/thb_grok_wd1_s0_step*.pt"   (curve over training)
+@common --data data/think/book_train.txt --val_file data/think/book_valid.txt --ctx 512 --steps 20000 --dropout 0.1 --d 256 --layers 4 --heads 4 --batch 32 --lr 0.002 --warmup 500 --rope --arch modern --eval_every 1000 --patience 0 --sample 0 --mtp 2 --ema 0.999 --wd_skip_1d 1 --final_eval_windows 256
+
+base      | - |
+layers8   | - | --layers 8
+wide      | - | --wide_mlp 2.5
+# GROKKING: a small fixed training set, far past learning it by heart, no dropout,
+# strong vs normal weight decay. Watch the test accuracy over the snapshots.
+grok_wd1  | - | --data data/think/book_small_train.txt --steps 100000 --dropout 0.0 --weight_decay 1.0 --snapshot_every 5000
+grok_wd01 | - | --data data/think/book_small_train.txt --steps 100000 --dropout 0.0 --weight_decay 0.1 --snapshot_every 5000

@@ -1,0 +1,13 @@
+name,seed,tables,options,best_val,best_step,minutes
+base,0,small,,1.6267,5000,21
+base,1,small,,1.6261,5000,21
+base_40k,0,small,--steps 40000,1.6243,5000,42
+base_40k,1,small,--steps 40000,1.6261,5000,42
+best,0,small,"--ctx_warmup 64,128,256 --ctx_warmup_frac 0.1 --inject 7,8 --inject_mode gate --mtp 4",1.5522,7000,22
+best,1,small,"--ctx_warmup 64,128,256 --ctx_warmup_frac 0.1 --inject 7,8 --inject_mode gate --mtp 4",1.5655,7000,22
+best_ema,0,small,"--ctx_warmup 64,128,256 --ctx_warmup_frac 0.1 --inject 7,8 --inject_mode gate --mtp 4 --ema 0.999",1.5143,6000,22
+best_ema,1,small,"--ctx_warmup 64,128,256 --ctx_warmup_frac 0.1 --inject 7,8 --inject_mode gate --mtp 4 --ema 0.999",1.5154,7000,22
+best_loop2,0,small,"--ctx_warmup 64,128,256 --ctx_warmup_frac 0.1 --inject 7,8 --inject_mode gate --mtp 4 --loop 2:6:2",1.5714,5000,28
+best_loop2,1,small,"--ctx_warmup 64,128,256 --ctx_warmup_frac 0.1 --inject 7,8 --inject_mode gate --mtp 4 --loop 2:6:2",1.5758,5000,28
+born_best,0,small,"--ctx_warmup 64,128,256 --ctx_warmup_frac 0.1 --inject 7,8 --inject_mode gate --mtp 4 --self_teacher runs/dl_best_s0_best.pt,runs/dl_best_s1_best.pt",1.4886,15000,30
+born_best,1,small,"--ctx_warmup 64,128,256 --ctx_warmup_frac 0.1 --inject 7,8 --inject_mode gate --mtp 4 --self_teacher runs/dl_best_s0_best.pt,runs/dl_best_s1_best.pt",1.4927,14000,30

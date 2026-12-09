@@ -1,0 +1,25 @@
+data: 18,119,583 train bytes, 1,933,206 val bytes
+hard model loaded from runs\ab_think2mem_hard.pt
+link graph: 13,600 titles lead to an article that can be offered (0 redirect pages followed)
+related articles: 13,600 of 13,600 articles can be offered (>= 32 bytes); 12,433 different words in their own columns
+link graph: 13,600 titles lead to an article that can be offered (0 redirect pages followed)
+related articles: 13,600 of 13,600 articles can be offered (>= 32 bytes); 12,433 different words in their own columns
+library data\think2\memory_lib.pt: 13,600 articles, 1,349,124 bytes | related: 4 x 512 bytes
+hard model: experts ['ngram_o2', 'ngram', 'ngram_long', 'word', 'cache', 'rcache'] | 1,989,723 table entries | 0s -> runs\ab_think2mem_hard.pt
+document memory: looks back 1024 bytes | cache contexts [2, 3, 4, 6, 8, 12]
+foreign tables: counted from other text than the training text (no leave-one-out)
+transformer: 3.83M params | mode alone | hard input True | distill off
+--wd_skip_1d: 2,610 weights without decay
+--ema 0.999: validation, the best model and the final scores use averaged weights
+step      0 |       7s | train nan | val BPC 8.1342  * saved
+step   1000 |     147s | train 0.5981 | val BPC 0.3116 | 0.3h left  * saved
+step   2000 |     288s | train 0.3238 | val BPC 0.3058 | 0.2h left  * saved
+step   3000 |     427s | train 0.3156 | val BPC 0.3044 | 0.2h left  * saved
+step   4000 |     567s | train 0.3110 | val BPC 0.3038 | 0.2h left  * saved
+step   5000 |     707s | train 0.3072 | val BPC 0.3032 | 0.1h left  * saved
+step   6000 |     841s | train 0.3044 | val BPC 0.3028 | 0.1h left  * saved
+step   7000 |     982s | train 0.3024 | val BPC 0.3024 | 0.0h left  * saved
+step   8000 |    1123s | train 0.3003 | val BPC 0.3019  * saved
+best val BPC 0.3019 at step 8000 -> runs\think2m_related_s1_best.pt
+log -> runs\think2m_related_s1.csv
+final: best model, val BPC 0.3013 (256 windows) | with at least 128 bytes of context: 0.2923 | next byte right 91.7% | first letters of words 1.124, other bytes 0.154

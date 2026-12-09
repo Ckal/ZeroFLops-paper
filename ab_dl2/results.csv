@@ -1,0 +1,13 @@
+name,seed,tables,options,best_val,best_step,minutes
+base,0,small,,1.5155,6000,22
+base,1,small,,1.5165,7000,22
+gatepos,0,small,--gate_pos 1,1.4832,6000,22
+gatepos,1,small,--gate_pos 1,1.4791,6000,22
+senses_pos,0,small,--senses 1 --gate_pos 1,1.4709,6000,24
+senses_pos,1,small,--senses 1 --gate_pos 1,1.4730,6000,23
+ema9999,0,small,--ema 0.9999,1.5159,6000,21
+born_ema,0,small,"--self_teacher runs/dl_best_s0_best.pt,runs/dl_best_s1_best.pt",1.4758,11000,30
+born_ema,1,small,"--self_teacher runs/dl_best_s0_best.pt,runs/dl_best_s1_best.pt",1.4775,11000,29
+layers12,0,small,--layers 12,1.5254,5000,27
+wd1d,0,small,--wd_skip_1d 1,1.5116,7000,20
+wd1d,1,small,--wd_skip_1d 1,1.5099,7000,22

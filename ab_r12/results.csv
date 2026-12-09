@@ -1,0 +1,8 @@
+name,seed,tables,options,best_val,best_step,minutes
+base,0,word6,,1.1323,20000,28
+base,1,word6,,1.1311,20000,28
+exact20k,0,w6x20k,,1.1328,20000,28
+longmin1,0,w6lm1,,1.1255,20000,27
+longmin1,1,w6lm1,,1.1246,20000,28
+decay2k,0,word6,--cache_decay 2048,1.1333,20000,31
+decay8k,0,word6,--cache_decay 8192,1.1307,20000,31

@@ -96,7 +96,10 @@ def make_extra(model, logs, stats):
 
 def final_logits(model, h, logs=None):
     g = model.gpt
-    out = g.head(g.ln(h))
+    z = g.ln(h)
+    out = g.head(z)
+    if getattr(model, "out_mix", None) is not None and logs is not None:
+        out = out + model.mix_term(z, logs)
     if model.mode == "residual":
         out = out + sum(model.mix[i] * logs[n] for i, n in enumerate(model.names))
     return out
@@ -134,21 +137,53 @@ class AttStats:
                     entropy=(self.ent / n).tolist())
 
 
-@torch.no_grad()
-def internals(model, x, hard, att=None):
+def internals(model, x, hard, att=None, grad=False, patch=None):
     """Same computation as Model.forward, written out so that the attention
-    weights and the hidden state after every layer can be read."""
+    weights and the hidden state after every layer can be read. grad=True keeps
+    the graph, so gradients with respect to every layer's state can be taken.
+    patch: {"mem" or layer: (positions, values)} - replace the memory input or the
+    state after that layer (0 = the input) at these positions (causal tracing)."""
+    with torch.set_grad_enabled(grad):
+        return _internals(model, x, hard, att, grad, patch or {})
+
+
+def _put(t, key, patch):
+    if key not in patch:
+        return t
+    pos, val = patch[key]
+    t = t.clone()
+    t[:, pos] = val
+    return t
+
+
+def _internals(model, x, hard, att, grad, patch):
     g = model.gpt
     B, T = x.shape
     h = g.tok(x)
     if g.pos is not None:
         h = h + g.pos(torch.arange(T, device=x.device))
+    ev, parts = None, None
     if g.extra is not None:
-        h = h + g.extra(make_extra(model, *hard))
+        ev = _put(make_extra(model, *hard), "mem", patch)
+        if getattr(g, "inject_mode", "proj") == "gate":
+            parts = [F.linear(e, w) for e, w in zip(ev.split(g.groups, -1), g.extra.weight.split(g.groups, 1))]
+            h = h + sum(parts) + g.extra.bias
+        else:
+            h = h + g.extra(ev)
+    mid = dict(zip(getattr(g, "inject", []), getattr(g, "extra_mid", [])))
+    gate = {l: j for j, l in enumerate(g.inject)} if parts is not None else {}
     cs = TR.rope_table(T, g.rope_dh, x.device) if getattr(g, "rope_dh", 0) else None
+    if grad and not h.requires_grad:              # frozen weights: start the graph at the input
+        h = h.detach().requires_grad_()
+    h = _put(h, 0, patch)
     hs = [h]
     mask = torch.ones(T, T, dtype=torch.bool, device=x.device).triu(1)
-    for li, b in enumerate(g.blocks):
+    for vi, li in enumerate(getattr(g, "order", range(len(g.blocks)))):
+        b = g.blocks[li]
+        if li in mid:
+            h = h + mid[li](ev)
+        elif li in gate:
+            h = h + g.gate_term(gate[li], h, parts)
         d = h.shape[-1]
         nh, dh = b.H, d // b.H
         q, k, v = b.qkv(b.ln1(h)).split(d, dim=2)
@@ -160,7 +195,22 @@ def internals(model, x, hard, att=None):
             att.add(li, a)
         h = h + b.proj((a @ v).transpose(1, 2).reshape(B, T, d))
         h = h + b.mlp(b.ln2(h))
+        if vi + 1 == getattr(g, "intent_layer", -1) and getattr(g, "intent_in", None) is not None:
+            h = h + g.intent_in(torch.softmax(g.intent_head(h).float(), -1).to(h.dtype))   # --intent_feed
+        if vi + 1 == getattr(g, "intent_layer", -1) and getattr(g, "ask_in", None) is not None:
+            g._ask = getattr(hard[0], "ask", None) if hard is not None else None
+            h = h + g.ask_answer(h)                                                         # --ask
+        h = _put(h, vi + 1, patch)
         hs.append(h)
+    L = len(g.blocks)
+    if L in mid:                                   # memory added once more before the output
+        hs[-1] = hs[-1] + mid[L](ev)
+    elif L in gate:
+        hs[-1] = hs[-1] + g.gate_term(gate[L], hs[-1], parts)
+    if grad:
+        for t in hs:
+            if t.requires_grad:
+                t.retain_grad()
     return hs
 
 
@@ -248,7 +298,11 @@ def ablations(hm, model, logs, stats):
     out["all tables empty (unigram only)"] = empty(tables)
     out["no memory at all (uniform, no counts)"] = (
         {n: torch.full(shape, -math.log(256), device=stats.device) for n in names}, torch.zeros_like(stats))
-    out["memory of a different window"] = ({n: v.roll(1, 0) for n, v in logs.items()}, stats.roll(1, 0))
+    rl = TR.copy_logs(logs, {n: v.roll(1, 0) for n, v in logs.items()}) if hasattr(TR, "copy_logs") \
+        else {n: v.roll(1, 0) for n, v in logs.items()}
+    if getattr(rl, "ask", None) is not None:
+        rl.ask = rl.ask.roll(1, 0)
+    out["memory of a different window"] = (rl, stats.roll(1, 0))
     return out
 
 
@@ -290,9 +344,9 @@ def repeat_test(tr, models, hm, val, gaps, n, plen, dev, batch):
                     hard = None
                     if k == "feat":
                         wf = None
-                        if hm.word_tabs:
-                            L, off = hm.wf_span(Tm)
-                            wf = torch.stack([torch.from_numpy(tr.word_features(r, hm.cls_of)[0][off:off + L])
+                        if hm.word_tabs:                # features of exactly the bytes the memory reads
+                            n_wf = fin.shape[1] if hm.wf_full else x.shape[1]
+                            wf = torch.stack([torch.from_numpy(tr.word_features(r[:-1], hm.cls_of)[0][-n_wf:])
                                               for r in win]).to(dev)
                         hard = hm.query(fin, wf)
                     lg = model(x, hard).float()
@@ -604,7 +658,7 @@ def main():
     # accumulators
     qmin = T // 2
     att = {k: AttStats(infos[k]["layers"], infos[k]["heads"], T, qmin, dev) for k in models}
-    lens = {k: torch.zeros(infos[k]["layers"] + 1, dtype=torch.float64) for k in models}
+    lens = {k: torch.zeros(len(getattr(models[k].gpt, "order", range(infos[k]["layers"]))) + 1, dtype=torch.float64) for k in models}
     ab_sum, exp_sum = {}, {}
     cka_h = {k: [] for k in models}
     rng = np.random.default_rng(0)
@@ -806,6 +860,33 @@ def main():
         top = max(v for k, v in res["inputs"].items())
         for n, v in res["inputs"].items():
             print(f"  {n:22s} {v:7.3f}  {'#' * int(round(30 * v / top))}")
+
+    if "feat" in models and getattr(models["feat"].gpt, "inject_mode", "proj") == "gate":
+        g = models["feat"].gpt
+        names = [n for n, _ in hm.input_groups()]
+        print("\n=== 3b  WHERE EACH INPUT GOES: learned weight of each input at each injection point ===")
+        print("  (at the input it counts 1.0; the extra points start at 0 - what grew there, the model chose)")
+        print("  input".ljust(26) + "".join(f"{('before L' + str(i + 1)) if i < len(g.blocks) else 'at output':>12s}"
+                                            for i in g.inject))
+        G = g.inject_gate.detach().float().cpu()
+        res["inject_gate"] = {n: G[:, k].tolist() for k, n in enumerate(names)}
+        for k, n in enumerate(names):
+            print(f"  {n:24s}" + "".join(f"{float(G[j, k]):12.3f}" for j in range(len(g.inject))))
+    elif "feat" in models and getattr(models["feat"].gpt, "inject", []):
+        g = models["feat"].gpt
+        groups = hm.input_groups()
+        mats = [("before L1", g.extra.weight)] + [(f"before L{i + 1}", m.weight) for i, m in
+                                                    zip(g.inject, g.extra_mid)]
+        print("\n=== 3b  WHERE EACH INPUT GOES: size of its projection into each injection point ===")
+        print("  (the model starts with all mid-layer weights at zero; what grew there, it chose to use)")
+        print("  input".ljust(26) + "".join(f"{n:>12s}" for n, _ in mats))
+        res["inject"] = {}
+        off = 0
+        for name, w in groups:
+            row = [float(W.detach()[:, off:off + w].float().norm()) for _, W in mats]
+            res["inject"][name] = row
+            print(f"  {name:24s}" + "".join(f"{v:12.2f}" for v in row))
+            off += w
 
     # ---------------------------------------------------------------- 4 attention
     res["attention"] = {k: a.result() for k, a in att.items()}

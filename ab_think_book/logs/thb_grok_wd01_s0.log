@@ -1,0 +1,108 @@
+data: 928,074 train bytes, 927,251 val bytes
+transformer: 3.41M params | mode alone | hard input False | distill off
+--wd_skip_1d: 2,304 weights without decay
+--ema 0.999: validation, the best model and the final scores use averaged weights
+step      0 |       0s | train nan | val BPC 8.2525  * saved
+step   1000 |      13s | train 1.4805 | val BPC 1.0062 | 0.4h left  * saved
+step   2000 |      25s | train 0.8410 | val BPC 0.9535 | 0.3h left  * saved
+step   3000 |      38s | train 0.6067 | val BPC 1.1650 | 0.3h left
+step   4000 |      50s | train 0.4199 | val BPC 1.4558 | 0.3h left
+step   5000 |      60s | train 0.3180 | val BPC 1.6839 | 0.3h left
+step   6000 |      72s | train 0.2627 | val BPC 1.8398 | 0.3h left
+step   7000 |      83s | train 0.2307 | val BPC 1.9517 | 0.3h left
+step   8000 |      95s | train 0.2101 | val BPC 2.0365 | 0.3h left
+step   9000 |     105s | train 0.1956 | val BPC 2.1061 | 0.3h left
+step  10000 |     115s | train 0.1859 | val BPC 2.1585 | 0.3h left
+step  11000 |     128s | train 0.1777 | val BPC 2.2064 | 0.3h left
+step  12000 |     140s | train 0.1719 | val BPC 2.2453 | 0.3h left
+step  13000 |     150s | train 0.1669 | val BPC 2.2805 | 0.3h left
+step  14000 |     160s | train 0.1623 | val BPC 2.3088 | 0.3h left
+step  15000 |     170s | train 0.1582 | val BPC 2.3338 | 0.3h left
+step  16000 |     183s | train 0.1547 | val BPC 2.3629 | 0.3h left
+step  17000 |     193s | train 0.1519 | val BPC 2.3870 | 0.3h left
+step  18000 |     203s | train 0.1489 | val BPC 2.4091 | 0.3h left
+step  19000 |     213s | train 0.1462 | val BPC 2.4275 | 0.3h left
+step  20000 |     225s | train 0.1434 | val BPC 2.4484 | 0.3h left
+step  21000 |     237s | train 0.1412 | val BPC 2.4680 | 0.2h left
+step  22000 |     248s | train 0.1391 | val BPC 2.4837 | 0.2h left
+step  23000 |     258s | train 0.1368 | val BPC 2.5000 | 0.2h left
+step  24000 |     270s | train 0.1345 | val BPC 2.5194 | 0.2h left
+step  25000 |     280s | train 0.1324 | val BPC 2.5384 | 0.2h left
+step  26000 |     293s | train 0.1309 | val BPC 2.5568 | 0.2h left
+step  27000 |     303s | train 0.1288 | val BPC 2.5776 | 0.2h left
+step  28000 |     315s | train 0.1270 | val BPC 2.5935 | 0.2h left
+step  29000 |     326s | train 0.1252 | val BPC 2.6104 | 0.2h left
+step  30000 |     336s | train 0.1236 | val BPC 2.6281 | 0.2h left
+step  31000 |     348s | train 0.1216 | val BPC 2.6473 | 0.2h left
+step  32000 |     360s | train 0.1201 | val BPC 2.6636 | 0.2h left
+step  33000 |     371s | train 0.1181 | val BPC 2.6860 | 0.2h left
+step  34000 |     381s | train 0.1170 | val BPC 2.7024 | 0.2h left
+step  35000 |     391s | train 0.1151 | val BPC 2.7223 | 0.2h left
+step  36000 |     403s | train 0.1136 | val BPC 2.7435 | 0.2h left
+step  37000 |     413s | train 0.1120 | val BPC 2.7650 | 0.2h left
+step  38000 |     423s | train 0.1107 | val BPC 2.7834 | 0.2h left
+step  39000 |     433s | train 0.1089 | val BPC 2.8040 | 0.2h left
+step  40000 |     445s | train 0.1072 | val BPC 2.8278 | 0.2h left
+step  41000 |     458s | train 0.1056 | val BPC 2.8499 | 0.2h left
+step  42000 |     468s | train 0.1042 | val BPC 2.8735 | 0.2h left
+step  43000 |     478s | train 0.1028 | val BPC 2.8970 | 0.2h left
+step  44000 |     490s | train 0.1012 | val BPC 2.9226 | 0.2h left
+step  45000 |     501s | train 0.0995 | val BPC 2.9474 | 0.2h left
+step  46000 |     513s | train 0.0982 | val BPC 2.9704 | 0.2h left
+step  47000 |     524s | train 0.0968 | val BPC 2.9979 | 0.2h left
+step  48000 |     536s | train 0.0951 | val BPC 3.0215 | 0.2h left
+step  49000 |     546s | train 0.0940 | val BPC 3.0448 | 0.2h left
+step  50000 |     556s | train 0.0922 | val BPC 3.0726 | 0.2h left
+step  51000 |     568s | train 0.0910 | val BPC 3.1022 | 0.2h left
+step  52000 |     580s | train 0.0894 | val BPC 3.1266 | 0.1h left
+step  53000 |     591s | train 0.0882 | val BPC 3.1558 | 0.1h left
+step  54000 |     601s | train 0.0865 | val BPC 3.1912 | 0.1h left
+step  55000 |     610s | train 0.0855 | val BPC 3.2230 | 0.1h left
+step  56000 |     623s | train 0.0839 | val BPC 3.2560 | 0.1h left
+step  57000 |     633s | train 0.0827 | val BPC 3.2894 | 0.1h left
+step  58000 |     643s | train 0.0814 | val BPC 3.3152 | 0.1h left
+step  59000 |     653s | train 0.0800 | val BPC 3.3507 | 0.1h left
+step  60000 |     665s | train 0.0787 | val BPC 3.3813 | 0.1h left
+step  61000 |     678s | train 0.0775 | val BPC 3.4213 | 0.1h left
+step  62000 |     688s | train 0.0761 | val BPC 3.4617 | 0.1h left
+step  63000 |     698s | train 0.0749 | val BPC 3.4947 | 0.1h left
+step  64000 |     711s | train 0.0736 | val BPC 3.5275 | 0.1h left
+step  65000 |     721s | train 0.0724 | val BPC 3.5676 | 0.1h left
+step  66000 |     733s | train 0.0714 | val BPC 3.6049 | 0.1h left
+step  67000 |     744s | train 0.0701 | val BPC 3.6482 | 0.1h left
+step  68000 |     756s | train 0.0686 | val BPC 3.6890 | 0.1h left
+step  69000 |     766s | train 0.0677 | val BPC 3.7355 | 0.1h left
+step  70000 |     776s | train 0.0665 | val BPC 3.7773 | 0.1h left
+step  71000 |     789s | train 0.0655 | val BPC 3.8211 | 0.1h left
+step  72000 |     801s | train 0.0644 | val BPC 3.8633 | 0.1h left
+step  73000 |     812s | train 0.0634 | val BPC 3.9011 | 0.1h left
+step  74000 |     821s | train 0.0623 | val BPC 3.9444 | 0.1h left
+step  75000 |     831s | train 0.0613 | val BPC 3.9882 | 0.1h left
+step  76000 |     844s | train 0.0602 | val BPC 4.0361 | 0.1h left
+step  77000 |     854s | train 0.0594 | val BPC 4.0847 | 0.1h left
+step  78000 |     864s | train 0.0583 | val BPC 4.1308 | 0.1h left
+step  79000 |     875s | train 0.0576 | val BPC 4.1728 | 0.1h left
+step  80000 |     888s | train 0.0568 | val BPC 4.2160 | 0.1h left
+step  81000 |     902s | train 0.0557 | val BPC 4.2599 | 0.1h left
+step  82000 |     913s | train 0.0551 | val BPC 4.3028 | 0.1h left
+step  83000 |     924s | train 0.0542 | val BPC 4.3475 | 0.1h left
+step  84000 |     937s | train 0.0535 | val BPC 4.3936 | 0.0h left
+step  85000 |     947s | train 0.0529 | val BPC 4.4340 | 0.0h left
+step  86000 |     960s | train 0.0522 | val BPC 4.4779 | 0.0h left
+step  87000 |     970s | train 0.0517 | val BPC 4.5232 | 0.0h left
+step  88000 |     983s | train 0.0511 | val BPC 4.5590 | 0.0h left
+step  89000 |     993s | train 0.0504 | val BPC 4.5896 | 0.0h left
+step  90000 |    1003s | train 0.0498 | val BPC 4.6268 | 0.0h left
+step  91000 |    1017s | train 0.0495 | val BPC 4.6637 | 0.0h left
+step  92000 |    1031s | train 0.0490 | val BPC 4.6998 | 0.0h left
+step  93000 |    1041s | train 0.0487 | val BPC 4.7229 | 0.0h left
+step  94000 |    1052s | train 0.0483 | val BPC 4.7526 | 0.0h left
+step  95000 |    1062s | train 0.0481 | val BPC 4.7772 | 0.0h left
+step  96000 |    1075s | train 0.0478 | val BPC 4.8030 | 0.0h left
+step  97000 |    1086s | train 0.0476 | val BPC 4.8256 | 0.0h left
+step  98000 |    1096s | train 0.0474 | val BPC 4.8421 | 0.0h left
+step  99000 |    1107s | train 0.0472 | val BPC 4.8544 | 0.0h left
+step 100000 |    1120s | train 0.0471 | val BPC 4.8691
+best val BPC 0.9535 at step 2000 -> runs\thb_grok_wd01_s0_best.pt
+log -> runs\thb_grok_wd01_s0.csv
+final: best model, val BPC 0.9566 (256 windows) | with at least 256 bytes of context: 0.8653 | next byte right 78.1% | first letters of words 1.393, other bytes 0.864

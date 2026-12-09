@@ -1,0 +1,8 @@
+name,seed,tables,options,best_val,best_step,minutes,first_letters
+base,0,-,,0.7324,20000,7,1.221
+base,1,-,,0.7186,20000,7,1.184
+layers8,0,-,--layers 8,0.7103,20000,12,1.180
+layers8,1,-,--layers 8,0.7089,20000,12,1.178
+wide,0,-,--wide_mlp 2.5,0.7234,20000,8,1.205
+grok_wd1,0,-,--data data/think2/book_small_train.txt --steps 100000 --dropout 0.0 --weight_decay 1.0 --snapshot_every 5000,0.9202,3000,35,1.356
+grok_wd01,0,-,--data data/think2/book_small_train.txt --steps 100000 --dropout 0.0 --weight_decay 0.1 --snapshot_every 5000,0.9748,2000,32,1.381

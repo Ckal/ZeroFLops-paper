@@ -1,0 +1,28 @@
+data: 90,000,000 train bytes, 5,000,000 val bytes
+hard model loaded from runs/p_e8_tab_hard.pt
+hard model: experts ['ngram_o2', 'ngram', 'ngram_long', 'word', 'cache'] | 81,785,402 table entries | 1s -> runs\p_e8_tab_hard.pt
+document memory: looks back 8192 bytes | cache contexts [2, 3, 4, 5, 6, 8, 10, 12, 16, 24]
+transformer: 26.63M params | mode alone | hard input True | distill off
+step      0 |       3s | train nan | val BPC 8.1778  * saved
+step   1000 |      63s | train 2.5618 | val BPC 1.6431 | 0.3h left  * saved
+step   2000 |     123s | train 1.5429 | val BPC 1.5049 | 0.3h left  * saved
+step   3000 |     183s | train 1.4294 | val BPC 1.4293 | 0.3h left  * saved
+step   4000 |     243s | train 1.3708 | val BPC 1.3904 | 0.3h left  * saved
+step   5000 |     303s | train 1.3377 | val BPC 1.3619 | 0.3h left  * saved
+step   6000 |     363s | train 1.3135 | val BPC 1.3397 | 0.2h left  * saved
+step   7000 |     423s | train 1.2944 | val BPC 1.3167 | 0.2h left  * saved
+step   8000 |     484s | train 1.2737 | val BPC 1.2906 | 0.2h left  * saved
+step   9000 |     545s | train 1.2525 | val BPC 1.2804 | 0.2h left  * saved
+step  10000 |     605s | train 1.2411 | val BPC 1.2637 | 0.2h left  * saved
+step  11000 |     665s | train 1.2320 | val BPC 1.2513 | 0.2h left  * saved
+step  12000 |     725s | train 1.2157 | val BPC 1.2416 | 0.1h left  * saved
+step  13000 |     785s | train 1.2045 | val BPC 1.2336 | 0.1h left  * saved
+step  14000 |     845s | train 1.1973 | val BPC 1.2246 | 0.1h left  * saved
+step  15000 |     905s | train 1.1881 | val BPC 1.2196 | 0.1h left  * saved
+step  16000 |     965s | train 1.1778 | val BPC 1.2117 | 0.1h left  * saved
+step  17000 |    1025s | train 1.1759 | val BPC 1.2059 | 0.1h left  * saved
+step  18000 |    1084s | train 1.1674 | val BPC 1.2003 | 0.0h left  * saved
+step  19000 |    1145s | train 1.1619 | val BPC 1.1982 | 0.0h left  * saved
+step  20000 |    1205s | train 1.1576 | val BPC 1.1965  * saved
+best val BPC 1.1965 at step 20000 -> runs\ab_late_gate_s1_best.pt
+log -> runs\ab_late_gate_s1.csv

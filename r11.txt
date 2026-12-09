@@ -1,0 +1,19 @@
+# Round 11: build on the winners of round 10.
+# 'base' = round-10 base + the four winners together: loud senses, per-byte gate,
+# class cache, byte contexts of 6 (tables word6). Every line changes ONE thing against it.
+#
+#   python ab.py r11.txt --folder ab_r11 --prefix r11
+#
+@common --data data/enwik8.train --val_file data/enwik8.valid --d 512 --layers 8 --heads 8 --ctx 512 --batch 32 --steps 20000 --lr 0.0009 --warmup 2000 --dropout 0.2 --rope --arch modern --hard_feature --words --cache --cache_keep 8 --doc_hist 8192 --cache_orders 2,3,4,5,6,8,10,12,16,24 --mem_drop 0.05 --eval_every 1000 --patience 0 --sample 0 --ctx_warmup 64,128,256 --ctx_warmup_frac 0.1 --inject 7,8 --inject_mode gate --mtp 4 --ema 0.999 --senses 1 --gate_pos 1 --class_cache 1
+
+@tables word6 --words --fine_classes --sub_source wide --cache --order 6
+
+base        | word6 |
+
+# the output mixer: per byte, how much of each expert's own prediction goes straight into the answer
+outmix      | word6 | --out_mix 1
+# the per-byte gate worked late - does it also work earlier, now that it can switch off per byte?
+gate678     | word6 | --inject 6,7,8
+gate478     | word6 | --inject 4,7,8
+# thinking ahead harder (0.3 beat 0.1 before)
+mtp06       | word6 | --mtp_weight 0.6

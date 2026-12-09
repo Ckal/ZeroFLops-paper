@@ -1,0 +1,6 @@
+name,seed,tables,options,best_val,best_step,minutes
+base,0,word6,,1.1334,20000,27
+base,1,word6,,1.1326,20000,28
+half,0,word6,--train_bytes 45000000,1.1465,20000,28
+quarter,0,word6,--train_bytes 22500000,1.1816,16000,28
+tenth,0,word6,--train_bytes 9000000,1.2568,7000,27

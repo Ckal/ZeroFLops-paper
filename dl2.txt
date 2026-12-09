@@ -1,0 +1,22 @@
+# Long-run conditions, part 2: do the round-10 winners and the "parents" still help when the
+# model has read the same text many times? Same 5 MB / 20k steps / dropout 0.3 as dl.txt.
+# 'base' here = best + averaged weights (the winner of dl.txt without parents).
+#
+#   python ab.py dl2.txt --folder ab_dl2 --prefix dl2
+#
+@common --data data/enwik8.train --val_file data/enwik8.valid --max_bytes 5000000 --d 512 --layers 8 --heads 8 --ctx 512 --batch 32 --steps 20000 --lr 0.0009 --warmup 2000 --dropout 0.3 --rope --arch modern --hard_feature --words --cache --cache_keep 8 --doc_hist 8192 --cache_orders 2,3,4,5,6,8,10,12,16,24 --mem_drop 0.05 --eval_every 1000 --patience 0 --sample 0 --ctx_warmup 64,128,256 --ctx_warmup_frac 0.1 --inject 7,8 --inject_mode gate --mtp 4 --ema 0.999
+
+@tables small --words --cache
+
+base        | small |
+# the per-byte gate and the senses (round 10's winners)
+gatepos     | small | --gate_pos 1
+senses_pos  | small | --senses 1 --gate_pos 1
+# a slower average (over ~10,000 steps instead of ~1,000)
+ema9999     | small | --ema 0.9999
+# parents + averaged weights together (parents = the two 'best' models of dl.txt)
+born_ema    | small | --self_teacher runs/dl_best_s0_best.pt,runs/dl_best_s1_best.pt
+# does more DEPTH help when the text has been read many times? (here more steps no longer help)
+layers12    | small | --layers 12
+# no weight decay on norm gains, biases and gate numbers (should matter more in long training)
+wd1d        | small | --wd_skip_1d 1

@@ -1,0 +1,30 @@
+data: 5,000,000 train bytes, 5,000,000 val bytes
+hard model loaded from runs\ab_small_hard.pt
+hard model: experts ['ngram_o2', 'ngram', 'ngram_long', 'word', 'cache'] | 7,766,976 table entries | 0s -> runs\ab_small_hard.pt
+document memory: looks back 8192 bytes | cache contexts [2, 3, 4, 5, 6, 8, 10, 12, 16, 24]
+transformer: 27.02M params | mode alone | hard input True | distill off
+short windows first: [64, 128, 256] bytes over the first 10% of steps, then 512
+--ema 0.999: validation, the best model and the final scores use averaged weights
+step      0 |       3s | train nan | val BPC 8.2647  * saved
+step   1000 |      65s | train 2.7388 | val BPC 1.8381 | 0.3h left  * saved
+step   2000 |     128s | train 1.6251 | val BPC 1.6632 | 0.3h left  * saved
+step   3000 |     194s | train 1.4547 | val BPC 1.5864 | 0.3h left  * saved
+step   4000 |     260s | train 1.3561 | val BPC 1.5414 | 0.3h left  * saved
+step   5000 |     327s | train 1.2936 | val BPC 1.5209 | 0.3h left  * saved
+step   6000 |     393s | train 1.2474 | val BPC 1.5143 | 0.3h left  * saved
+step   7000 |     459s | train 1.2097 | val BPC 1.5145 | 0.2h left
+step   8000 |     526s | train 1.1721 | val BPC 1.5201 | 0.2h left
+step   9000 |     592s | train 1.1374 | val BPC 1.5313 | 0.2h left
+step  10000 |     658s | train 1.1050 | val BPC 1.5464 | 0.2h left
+step  11000 |     724s | train 1.0732 | val BPC 1.5658 | 0.2h left
+step  12000 |     791s | train 1.0399 | val BPC 1.5893 | 0.1h left
+step  13000 |     856s | train 1.0087 | val BPC 1.6141 | 0.1h left
+step  14000 |     923s | train 0.9777 | val BPC 1.6421 | 0.1h left
+step  15000 |     988s | train 0.9473 | val BPC 1.6718 | 0.1h left
+step  16000 |    1055s | train 0.9233 | val BPC 1.7026 | 0.1h left
+step  17000 |    1120s | train 0.8996 | val BPC 1.7327 | 0.1h left
+step  18000 |    1186s | train 0.8813 | val BPC 1.7594 | 0.0h left
+step  19000 |    1251s | train 0.8618 | val BPC 1.7836 | 0.0h left
+step  20000 |    1318s | train 0.8525 | val BPC 1.8027
+best val BPC 1.5143 at step 6000 -> runs\dl_best_ema_s0_best.pt
+log -> runs\dl_best_ema_s0.csv

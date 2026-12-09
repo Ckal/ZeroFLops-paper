@@ -1,0 +1,29 @@
+data: 90,000,000 train bytes, 5,000,000 val bytes
+hard model loaded from runs/p_e8_tab_hard.pt
+hard model: experts ['ngram_o2', 'ngram', 'ngram_long', 'word', 'cache'] | 81,785,402 table entries | 0s -> runs\p_e8_tab_hard.pt
+document memory: looks back 8192 bytes | cache contexts [2, 3, 4, 5, 6, 8, 10, 12, 16, 24]
+transformer: 26.63M params | mode alone | hard input True | distill off
+short windows first: [64, 128, 256] bytes over the first 10% of steps, then 512
+step      0 |       3s | train nan | val BPC 8.1778  * saved
+step   1000 |      59s | train 2.6221 | val BPC 1.6927 | 0.3h left  * saved
+step   2000 |     115s | train 1.5756 | val BPC 1.5045 | 0.3h left  * saved
+step   3000 |     173s | train 1.4424 | val BPC 1.4260 | 0.3h left  * saved
+step   4000 |     232s | train 1.3751 | val BPC 1.3803 | 0.3h left  * saved
+step   5000 |     291s | train 1.3377 | val BPC 1.3436 | 0.2h left  * saved
+step   6000 |     351s | train 1.3064 | val BPC 1.3191 | 0.2h left  * saved
+step   7000 |     410s | train 1.2892 | val BPC 1.3043 | 0.2h left  * saved
+step   8000 |     469s | train 1.2700 | val BPC 1.2900 | 0.2h left  * saved
+step   9000 |     528s | train 1.2559 | val BPC 1.2740 | 0.2h left  * saved
+step  10000 |     587s | train 1.2469 | val BPC 1.2648 | 0.2h left  * saved
+step  11000 |     646s | train 1.2283 | val BPC 1.2548 | 0.1h left  * saved
+step  12000 |     704s | train 1.2185 | val BPC 1.2445 | 0.1h left  * saved
+step  13000 |     763s | train 1.2086 | val BPC 1.2329 | 0.1h left  * saved
+step  14000 |     822s | train 1.1977 | val BPC 1.2254 | 0.1h left  * saved
+step  15000 |     881s | train 1.1885 | val BPC 1.2186 | 0.1h left  * saved
+step  16000 |     939s | train 1.1790 | val BPC 1.2114 | 0.1h left  * saved
+step  17000 |     998s | train 1.1732 | val BPC 1.2070 | 0.0h left  * saved
+step  18000 |    1057s | train 1.1708 | val BPC 1.2024 | 0.0h left  * saved
+step  19000 |    1116s | train 1.1669 | val BPC 1.1989 | 0.0h left  * saved
+step  20000 |    1175s | train 1.1633 | val BPC 1.1956  * saved
+best val BPC 1.1956 at step 20000 -> runs\ab_short10_s1_best.pt
+log -> runs\ab_short10_s1.csv

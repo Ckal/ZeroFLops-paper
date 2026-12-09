@@ -1,0 +1,18 @@
+name,seed,tables,options,best_val,best_step,minutes,first_letters
+base,0,w6lm1,,1.0762,60000,81,3.031
+base,1,w6lm1,,1.0752,60000,81,3.030
+wide16,0,w6lm1,--wide_mlp 1.6,1.0646,60000,90,3.015
+wide16,1,w6lm1,--wide_mlp 1.6,1.0627,60000,90,3.009
+wide25,0,w6lm1,--wide_mlp 2.5,1.0552,60000,108,2.999
+wide25,1,w6lm1,--wide_mlp 2.5,1.0543,60000,106,2.999
+d640,0,w6lm1,--d 640 --heads 10,1.0657,60000,102,3.015
+d640,1,w6lm1,--d 640 --heads 10,1.0631,60000,102,3.011
+anneal,0,w6lm1,"--intent 0.1 --intent_anneal 0.2,0.4",1.0683,60000,84,3.021
+anneal,1,w6lm1,"--intent 0.1 --intent_anneal 0.2,0.4",1.0674,60000,84,3.020
+plat,0,w6lm1,"--wide_mlp 1.6 --intent 0.1 --intent_anneal 0.2,0.4 --related 2 --related_bytes 2048 --rcache_min 6 --age 4,8",1.0534,60000,112,2.994
+plat,1,w6lm1,"--wide_mlp 1.6 --intent 0.1 --intent_anneal 0.2,0.4 --related 2 --related_bytes 2048 --rcache_min 6 --age 4,8",1.0549,60000,111,2.994
+plat_noR,0,w6lm1,"--wide_mlp 1.6 --intent 0.1 --intent_anneal 0.2,0.4",1.0565,60000,95,3.004
+plat_noR,1,w6lm1,"--wide_mlp 1.6 --intent 0.1 --intent_anneal 0.2,0.4",1.0557,60000,93,3.000
+hist16k,0,w6lm1,--doc_hist 16384,1.0750,60000,84,3.032
+ctx1024,0,w6lm1,"--ctx 1024 --batch 16 --ctx_warmup 64,128,256,512",1.0650,60000,90,3.007
+ctx1024,1,w6lm1,"--ctx 1024 --batch 16 --ctx_warmup 64,128,256,512",1.0629,60000,89,3.005

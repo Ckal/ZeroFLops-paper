@@ -1,0 +1,22 @@
+# Round 12: the table and the word expert (GPT's "word expert first", and the cheap table ideas).
+# 'base' = the silver recipe (all winners of rounds 1-11) at the short test length.
+# Tables build in a few minutes each; every line changes ONE thing.
+#
+#   python ab.py r12.txt --folder ab_r12 --prefix r12
+#
+@common --data data/enwik8.train --val_file data/enwik8.valid --d 512 --layers 8 --heads 8 --ctx 512 --batch 32 --steps 20000 --lr 0.0009 --warmup 2000 --dropout 0.2 --rope --arch modern --hard_feature --words --cache --cache_keep 8 --doc_hist 8192 --cache_orders 2,3,4,5,6,8,10,12,16,24 --mem_drop 0.05 --eval_every 1000 --patience 0 --sample 0 --ctx_warmup 64,128,256 --ctx_warmup_frac 0.1 --inject 6,7,8 --inject_mode gate --gate_pos 1 --out_mix 1 --mtp 4 --ema 0.999 --senses 1 --class_cache 1 --wd_skip_1d 1
+
+@tables word6   --words --fine_classes --sub_source wide --cache --order 6
+@tables w6x20k  --words --fine_classes --sub_source wide --cache --order 6 --exact_words 20000
+@tables w6lm1   --words --fine_classes --sub_source wide --cache --order 6 --long_min 1
+
+base        | word6  |
+
+# word expert: the 20,000 most frequent words keep their own identity (instead of 2,000);
+# aims at first letters of words, 42% of the remaining loss
+exact20k    | w6x20k |
+# keep long contexts even if seen only once (more memory for rare names)
+longmin1    | w6lm1  |
+# the caches trust recent matches more (an occurrence d bytes back counts exp(-d/N))
+decay2k     | word6  | --cache_decay 2048
+decay8k     | word6  | --cache_decay 8192

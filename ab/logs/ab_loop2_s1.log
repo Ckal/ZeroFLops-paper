@@ -1,0 +1,28 @@
+data: 90,000,000 train bytes, 5,000,000 val bytes
+hard model loaded from runs/p_e8_tab_hard.pt
+hard model: experts ['ngram_o2', 'ngram', 'ngram_long', 'word', 'cache'] | 81,785,402 table entries | 0s -> runs\p_e8_tab_hard.pt
+document memory: looks back 8192 bytes | cache contexts [2, 3, 4, 5, 6, 8, 10, 12, 16, 24]
+transformer: 26.63M params | mode alone | hard input True | distill off
+step      0 |       3s | train nan | val BPC 8.2011  * saved
+step   1000 |      85s | train 2.5421 | val BPC 1.6402 | 0.4h left  * saved
+step   2000 |     166s | train 1.5442 | val BPC 1.5069 | 0.4h left  * saved
+step   3000 |     246s | train 1.4305 | val BPC 1.4320 | 0.4h left  * saved
+step   4000 |     327s | train 1.3685 | val BPC 1.3838 | 0.4h left  * saved
+step   5000 |     408s | train 1.3357 | val BPC 1.3491 | 0.3h left  * saved
+step   6000 |     488s | train 1.3088 | val BPC 1.3266 | 0.3h left  * saved
+step   7000 |     569s | train 1.2886 | val BPC 1.3052 | 0.3h left  * saved
+step   8000 |     650s | train 1.2687 | val BPC 1.2882 | 0.3h left  * saved
+step   9000 |     730s | train 1.2480 | val BPC 1.2738 | 0.2h left  * saved
+step  10000 |     811s | train 1.2371 | val BPC 1.2611 | 0.2h left  * saved
+step  11000 |     892s | train 1.2275 | val BPC 1.2501 | 0.2h left  * saved
+step  12000 |     973s | train 1.2116 | val BPC 1.2396 | 0.2h left  * saved
+step  13000 |    1054s | train 1.1995 | val BPC 1.2288 | 0.2h left  * saved
+step  14000 |    1133s | train 1.1907 | val BPC 1.2198 | 0.1h left  * saved
+step  15000 |    1208s | train 1.1803 | val BPC 1.2127 | 0.1h left  * saved
+step  16000 |    1284s | train 1.1708 | val BPC 1.2075 | 0.1h left  * saved
+step  17000 |    1360s | train 1.1674 | val BPC 1.2004 | 0.1h left  * saved
+step  18000 |    1436s | train 1.1595 | val BPC 1.1940 | 0.0h left  * saved
+step  19000 |    1511s | train 1.1519 | val BPC 1.1907 | 0.0h left  * saved
+step  20000 |    1587s | train 1.1477 | val BPC 1.1886  * saved
+best val BPC 1.1886 at step 20000 -> runs\ab_loop2_s1_best.pt
+log -> runs\ab_loop2_s1.csv

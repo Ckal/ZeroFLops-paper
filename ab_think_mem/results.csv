@@ -1,0 +1,10 @@
+name,seed,tables,options,best_val,best_step,minutes,first_letters
+base,0,thkmem,"--hard_feature --words --cache --cache_keep 8 --doc_hist 1024 --cache_orders 2,3,4,6,8,12 --inject 3,4 --inject_mode gate --gate_pos 1 --out_mix 1 --senses 1 --related_min 32",0.3119,5000,4,1.131
+base,1,thkmem,"--hard_feature --words --cache --cache_keep 8 --doc_hist 1024 --cache_orders 2,3,4,6,8,12 --inject 3,4 --inject_mode gate --gate_pos 1 --out_mix 1 --senses 1 --related_min 32",0.3124,5000,4,1.132
+alone,0,-,,0.4431,2000,1,1.224
+related,0,thkmem,"--hard_feature --words --cache --cache_keep 8 --doc_hist 1024 --cache_orders 2,3,4,6,8,12 --inject 3,4 --inject_mode gate --gate_pos 1 --out_mix 1 --senses 1 --related_min 32 --related 4 --related_bytes 512",0.2946,5000,7,1.068
+related,1,thkmem,"--hard_feature --words --cache --cache_keep 8 --doc_hist 1024 --cache_orders 2,3,4,6,8,12 --inject 3,4 --inject_mode gate --gate_pos 1 --out_mix 1 --senses 1 --related_min 32 --related 4 --related_bytes 512",0.2948,6000,7,1.064
+closure,0,thkclo,"--hard_feature --words --cache --cache_keep 8 --doc_hist 1024 --cache_orders 2,3,4,6,8,12 --inject 3,4 --inject_mode gate --gate_pos 1 --out_mix 1 --senses 1 --related_min 32 --related 4 --related_bytes 512 --lib_path data/think/memory_closure_lib.pt",0.2797,8000,7,1.053
+closure,1,thkclo,"--hard_feature --words --cache --cache_keep 8 --doc_hist 1024 --cache_orders 2,3,4,6,8,12 --inject 3,4 --inject_mode gate --gate_pos 1 --out_mix 1 --senses 1 --related_min 32 --related 4 --related_bytes 512 --lib_path data/think/memory_closure_lib.pt",0.2796,8000,7,1.049
+intent,0,thkmem,"--hard_feature --words --cache --cache_keep 8 --doc_hist 1024 --cache_orders 2,3,4,6,8,12 --inject 3,4 --inject_mode gate --gate_pos 1 --out_mix 1 --senses 1 --related_min 32 --related 4 --related_bytes 512 --intent 0.1",0.2945,5000,7,1.064
+intent,1,thkmem,"--hard_feature --words --cache --cache_keep 8 --doc_hist 1024 --cache_orders 2,3,4,6,8,12 --inject 3,4 --inject_mode gate --gate_pos 1 --out_mix 1 --senses 1 --related_min 32 --related 4 --related_bytes 512 --intent 0.1",0.2946,5000,7,1.068

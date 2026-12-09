@@ -1,0 +1,9 @@
+name,seed,tables,options,best_val,best_step,minutes
+base,0,word6,,1.1425,20000,27
+base,1,word6,,1.1432,20000,26
+outmix,0,word6,--out_mix 1,1.1339,20000,27
+outmix,1,word6,--out_mix 1,1.1337,20000,27
+gate678,0,word6,"--inject 6,7,8",1.1381,20000,27
+gate678,1,word6,"--inject 6,7,8",1.1403,20000,27
+gate478,0,word6,"--inject 4,7,8",1.1555,20000,27
+mtp06,0,word6,--mtp_weight 0.6,1.1463,20000,27

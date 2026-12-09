@@ -1,0 +1,28 @@
+data: 90,000,000 train bytes, 5,000,000 val bytes
+hard model loaded from runs/p_e8_tab_hard.pt
+hard model: experts ['ngram_o2', 'ngram', 'ngram_long', 'word', 'cache'] | 81,785,402 table entries | 1s -> runs\p_e8_tab_hard.pt
+document memory: looks back 8192 bytes | cache contexts [2, 3, 4, 5, 6, 8, 10, 12, 16, 24]
+transformer: 26.64M params | mode alone | hard input True | distill off
+step      0 |       3s | train nan | val BPC 8.4051  * saved
+step   1000 |      63s | train 2.5661 | val BPC 1.6585 | 0.3h left  * saved
+step   2000 |     122s | train 1.5449 | val BPC 1.5083 | 0.3h left  * saved
+step   3000 |     182s | train 1.4427 | val BPC 1.4381 | 0.3h left  * saved
+step   4000 |     243s | train 1.3841 | val BPC 1.4025 | 0.3h left  * saved
+step   5000 |     304s | train 1.3544 | val BPC 1.3741 | 0.3h left  * saved
+step   6000 |     365s | train 1.3267 | val BPC 1.3508 | 0.2h left  * saved
+step   7000 |     426s | train 1.3095 | val BPC 1.3337 | 0.2h left  * saved
+step   8000 |     486s | train 1.2912 | val BPC 1.3175 | 0.2h left  * saved
+step   9000 |     545s | train 1.2761 | val BPC 1.2985 | 0.2h left  * saved
+step  10000 |     604s | train 1.2604 | val BPC 1.2823 | 0.2h left  * saved
+step  11000 |     664s | train 1.2464 | val BPC 1.2666 | 0.2h left  * saved
+step  12000 |     723s | train 1.2332 | val BPC 1.2569 | 0.1h left  * saved
+step  13000 |     782s | train 1.2190 | val BPC 1.2459 | 0.1h left  * saved
+step  14000 |     842s | train 1.2122 | val BPC 1.2375 | 0.1h left  * saved
+step  15000 |     901s | train 1.2016 | val BPC 1.2300 | 0.1h left  * saved
+step  16000 |     961s | train 1.1929 | val BPC 1.2219 | 0.1h left  * saved
+step  17000 |    1020s | train 1.1860 | val BPC 1.2149 | 0.0h left  * saved
+step  18000 |    1079s | train 1.1730 | val BPC 1.2113 | 0.0h left  * saved
+step  19000 |    1140s | train 1.1724 | val BPC 1.2070 | 0.0h left  * saved
+step  20000 |    1203s | train 1.1705 | val BPC 1.2042  * saved
+best val BPC 1.2042 at step 20000 -> runs\ab_senses_s0_best.pt
+log -> runs\ab_senses_s0.csv

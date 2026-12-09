@@ -1,0 +1,29 @@
+data: 90,000,000 train bytes, 5,000,000 val bytes
+hard model loaded from runs/p_e8_tab_hard.pt
+hard model: experts ['ngram_o2', 'ngram', 'ngram_long', 'word', 'cache'] | 81,785,402 table entries | 1s -> runs\p_e8_tab_hard.pt
+document memory: looks back 8192 bytes | cache contexts [2, 3, 4, 5, 6, 8, 10, 12, 16, 24]
+transformer: 26.63M params | mode alone | hard input True | distill off
+memory dropout 0 -> 0.2 over training
+step      0 |       3s | train nan | val BPC 8.2729  * saved
+step   1000 |      62s | train 2.5339 | val BPC 1.6378 | 0.3h left  * saved
+step   2000 |     121s | train 1.5288 | val BPC 1.5144 | 0.3h left  * saved
+step   3000 |     181s | train 1.4299 | val BPC 1.4303 | 0.3h left  * saved
+step   4000 |     240s | train 1.3742 | val BPC 1.3911 | 0.3h left  * saved
+step   5000 |     299s | train 1.3481 | val BPC 1.3632 | 0.2h left  * saved
+step   6000 |     357s | train 1.3230 | val BPC 1.3408 | 0.2h left  * saved
+step   7000 |     416s | train 1.3075 | val BPC 1.3222 | 0.2h left  * saved
+step   8000 |     476s | train 1.2920 | val BPC 1.3076 | 0.2h left  * saved
+step   9000 |     534s | train 1.2806 | val BPC 1.2874 | 0.2h left  * saved
+step  10000 |     593s | train 1.2661 | val BPC 1.2762 | 0.2h left  * saved
+step  11000 |     652s | train 1.2578 | val BPC 1.2621 | 0.1h left  * saved
+step  12000 |     711s | train 1.2469 | val BPC 1.2544 | 0.1h left  * saved
+step  13000 |     771s | train 1.2362 | val BPC 1.2419 | 0.1h left  * saved
+step  14000 |     829s | train 1.2294 | val BPC 1.2347 | 0.1h left  * saved
+step  15000 |     888s | train 1.2227 | val BPC 1.2276 | 0.1h left  * saved
+step  16000 |     947s | train 1.2162 | val BPC 1.2197 | 0.1h left  * saved
+step  17000 |    1007s | train 1.2109 | val BPC 1.2128 | 0.0h left  * saved
+step  18000 |    1066s | train 1.2015 | val BPC 1.2085 | 0.0h left  * saved
+step  19000 |    1125s | train 1.2031 | val BPC 1.2051 | 0.0h left  * saved
+step  20000 |    1185s | train 1.1997 | val BPC 1.2016  * saved
+best val BPC 1.2016 at step 20000 -> runs\ab_memfade_s0_best.pt
+log -> runs\ab_memfade_s0.csv

@@ -1,0 +1,20 @@
+data: 13,047,050 train bytes, 1,392,037 val bytes
+hard model loaded from runs\ab_thkmem_hard.pt
+hard model: experts ['ngram_o2', 'ngram', 'ngram_long', 'word', 'cache'] | 1,989,653 table entries | 0s -> runs\ab_thkmem_hard.pt
+document memory: looks back 1024 bytes | cache contexts [2, 3, 4, 6, 8, 12]
+foreign tables: counted from other text than the training text (no leave-one-out)
+transformer: 3.76M params | mode alone | hard input True | distill off
+--wd_skip_1d: 2,601 weights without decay
+--ema 0.999: validation, the best model and the final scores use averaged weights
+step      0 |       2s | train nan | val BPC 8.1426  * saved
+step   1000 |      33s | train 0.5872 | val BPC 0.3171 | 0.1h left  * saved
+step   2000 |      66s | train 0.3268 | val BPC 0.3137 | 0.1h left  * saved
+step   3000 |      98s | train 0.3195 | val BPC 0.3131 | 0.0h left  * saved
+step   4000 |     129s | train 0.3143 | val BPC 0.3123 | 0.0h left  * saved
+step   5000 |     161s | train 0.3082 | val BPC 0.3119 | 0.0h left  * saved
+step   6000 |     193s | train 0.3031 | val BPC 0.3125 | 0.0h left
+step   7000 |     223s | train 0.2990 | val BPC 0.3131 | 0.0h left
+step   8000 |     254s | train 0.2970 | val BPC 0.3139
+best val BPC 0.3119 at step 5000 -> runs\thm_base_s0_best.pt
+log -> runs\thm_base_s0.csv
+final: best model, val BPC 0.3107 (256 windows) | with at least 128 bytes of context: 0.2931 | next byte right 91.6% | first letters of words 1.131, other bytes 0.163

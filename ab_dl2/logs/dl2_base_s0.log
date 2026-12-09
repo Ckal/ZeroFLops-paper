@@ -1,0 +1,30 @@
+data: 5,000,000 train bytes, 5,000,000 val bytes
+hard model loaded from runs\ab_small_hard.pt
+hard model: experts ['ngram_o2', 'ngram', 'ngram_long', 'word', 'cache'] | 7,766,976 table entries | 0s -> runs\ab_small_hard.pt
+document memory: looks back 8192 bytes | cache contexts [2, 3, 4, 5, 6, 8, 10, 12, 16, 24]
+transformer: 27.02M params | mode alone | hard input True | distill off
+short windows first: [64, 128, 256] bytes over the first 10% of steps, then 512
+--ema 0.999: validation, the best model and the final scores use averaged weights
+step      0 |       2s | train nan | val BPC 8.2647  * saved
+step   1000 |      64s | train 2.7403 | val BPC 1.8389 | 0.3h left  * saved
+step   2000 |     123s | train 1.6247 | val BPC 1.6632 | 0.3h left  * saved
+step   3000 |     188s | train 1.4541 | val BPC 1.5864 | 0.3h left  * saved
+step   4000 |     254s | train 1.3557 | val BPC 1.5420 | 0.3h left  * saved
+step   5000 |     321s | train 1.2928 | val BPC 1.5222 | 0.3h left  * saved
+step   6000 |     388s | train 1.2465 | val BPC 1.5155 | 0.3h left  * saved
+step   7000 |     454s | train 1.2090 | val BPC 1.5162 | 0.2h left
+step   8000 |     521s | train 1.1714 | val BPC 1.5220 | 0.2h left
+step   9000 |     587s | train 1.1371 | val BPC 1.5323 | 0.2h left
+step  10000 |     653s | train 1.1047 | val BPC 1.5460 | 0.2h left
+step  11000 |     718s | train 1.0728 | val BPC 1.5648 | 0.2h left
+step  12000 |     785s | train 1.0393 | val BPC 1.5875 | 0.1h left
+step  13000 |     850s | train 1.0089 | val BPC 1.6124 | 0.1h left
+step  14000 |     916s | train 0.9777 | val BPC 1.6405 | 0.1h left
+step  15000 |     981s | train 0.9474 | val BPC 1.6709 | 0.1h left
+step  16000 |    1048s | train 0.9231 | val BPC 1.7016 | 0.1h left
+step  17000 |    1114s | train 0.8998 | val BPC 1.7314 | 0.1h left
+step  18000 |    1179s | train 0.8813 | val BPC 1.7584 | 0.0h left
+step  19000 |    1245s | train 0.8622 | val BPC 1.7822 | 0.0h left
+step  20000 |    1312s | train 0.8523 | val BPC 1.8015
+best val BPC 1.5155 at step 6000 -> runs\dl2_base_s0_best.pt
+log -> runs\dl2_base_s0.csv

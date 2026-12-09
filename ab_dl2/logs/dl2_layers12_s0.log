@@ -1,0 +1,30 @@
+data: 5,000,000 train bytes, 5,000,000 val bytes
+hard model loaded from runs\ab_small_hard.pt
+hard model: experts ['ngram_o2', 'ngram', 'ngram_long', 'word', 'cache'] | 7,766,976 table entries | 0s -> runs\ab_small_hard.pt
+document memory: looks back 8192 bytes | cache contexts [2, 3, 4, 5, 6, 8, 10, 12, 16, 24]
+transformer: 39.87M params | mode alone | hard input True | distill off
+short windows first: [64, 128, 256] bytes over the first 10% of steps, then 512
+--ema 0.999: validation, the best model and the final scores use averaged weights
+step      0 |       3s | train nan | val BPC 8.1731  * saved
+step   1000 |      78s | train 2.6783 | val BPC 1.8155 | 0.4h left  * saved
+step   2000 |     154s | train 1.6046 | val BPC 1.6520 | 0.4h left  * saved
+step   3000 |     235s | train 1.4334 | val BPC 1.5795 | 0.4h left  * saved
+step   4000 |     316s | train 1.3238 | val BPC 1.5397 | 0.4h left  * saved
+step   5000 |     396s | train 1.2498 | val BPC 1.5254 | 0.3h left  * saved
+step   6000 |     476s | train 1.1916 | val BPC 1.5280 | 0.3h left
+step   7000 |     559s | train 1.1411 | val BPC 1.5396 | 0.3h left
+step   8000 |     643s | train 1.0913 | val BPC 1.5594 | 0.3h left
+step   9000 |     724s | train 1.0436 | val BPC 1.5859 | 0.2h left
+step  10000 |     805s | train 0.9984 | val BPC 1.6190 | 0.2h left
+step  11000 |     885s | train 0.9533 | val BPC 1.6591 | 0.2h left
+step  12000 |     966s | train 0.9082 | val BPC 1.7039 | 0.2h left
+step  13000 |    1046s | train 0.8662 | val BPC 1.7532 | 0.2h left
+step  14000 |    1126s | train 0.8244 | val BPC 1.8068 | 0.1h left
+step  15000 |    1207s | train 0.7833 | val BPC 1.8623 | 0.1h left
+step  16000 |    1288s | train 0.7493 | val BPC 1.9187 | 0.1h left
+step  17000 |    1368s | train 0.7193 | val BPC 1.9731 | 0.1h left
+step  18000 |    1448s | train 0.6932 | val BPC 2.0225 | 0.0h left
+step  19000 |    1528s | train 0.6692 | val BPC 2.0665 | 0.0h left
+step  20000 |    1609s | train 0.6559 | val BPC 2.1027
+best val BPC 1.5254 at step 5000 -> runs\dl2_layers12_s0_best.pt
+log -> runs\dl2_layers12_s0.csv

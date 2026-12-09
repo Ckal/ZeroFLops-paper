@@ -1,0 +1,29 @@
+data: 90,000,000 train bytes, 5,000,000 val bytes
+hard model loaded from runs/p_e8_tab_hard.pt
+hard model: experts ['ngram_o2', 'ngram', 'ngram_long', 'word', 'cache'] | 81,785,402 table entries | 1s -> runs\p_e8_tab_hard.pt
+document memory: looks back 8192 bytes | cache contexts [2, 3, 4, 5, 6, 8, 10, 12, 16, 24]
+transformer: 26.63M params | mode alone | hard input True | distill off
+short windows first: [64, 128, 256] bytes over the first 10% of steps, then 512
+step      0 |       3s | train nan | val BPC 8.2729  * saved
+step   1000 |      62s | train 2.6184 | val BPC 1.6955 | 0.3h left  * saved
+step   2000 |     122s | train 1.5725 | val BPC 1.5118 | 0.3h left  * saved
+step   3000 |     182s | train 1.4298 | val BPC 1.4272 | 0.3h left  * saved
+step   4000 |     243s | train 1.3646 | val BPC 1.3684 | 0.3h left  * saved
+step   5000 |     304s | train 1.3215 | val BPC 1.3323 | 0.3h left  * saved
+step   6000 |     365s | train 1.2924 | val BPC 1.3079 | 0.2h left  * saved
+step   7000 |     427s | train 1.2743 | val BPC 1.2921 | 0.2h left  * saved
+step   8000 |     490s | train 1.2558 | val BPC 1.2788 | 0.2h left  * saved
+step   9000 |     551s | train 1.2448 | val BPC 1.2684 | 0.2h left  * saved
+step  10000 |     612s | train 1.2305 | val BPC 1.2550 | 0.2h left  * saved
+step  11000 |     673s | train 1.2126 | val BPC 1.2439 | 0.2h left  * saved
+step  12000 |     737s | train 1.2053 | val BPC 1.2352 | 0.1h left  * saved
+step  13000 |     801s | train 1.1958 | val BPC 1.2253 | 0.1h left  * saved
+step  14000 |     865s | train 1.1854 | val BPC 1.2174 | 0.1h left  * saved
+step  15000 |     929s | train 1.1759 | val BPC 1.2099 | 0.1h left  * saved
+step  16000 |     993s | train 1.1730 | val BPC 1.2033 | 0.1h left  * saved
+step  17000 |    1056s | train 1.1617 | val BPC 1.1981 | 0.1h left  * saved
+step  18000 |    1120s | train 1.1576 | val BPC 1.1929 | 0.0h left  * saved
+step  19000 |    1184s | train 1.1482 | val BPC 1.1893 | 0.0h left  * saved
+step  20000 |    1248s | train 1.1512 | val BPC 1.1885  * saved
+best val BPC 1.1885 at step 20000 -> runs\ab_short_gate7_s0_best.pt
+log -> runs\ab_short_gate7_s0.csv

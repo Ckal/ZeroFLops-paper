@@ -1,0 +1,16 @@
+data: 18,119,583 train bytes, 1,933,206 val bytes
+transformer: 3.41M params | mode alone | hard input False | distill off
+--wd_skip_1d: 2,304 weights without decay
+--ema 0.999: validation, the best model and the final scores use averaged weights
+step      0 |       1s | train nan | val BPC 8.2182  * saved
+step   1000 |      23s | train 1.1197 | val BPC 0.4417 | 0.0h left  * saved
+step   2000 |      46s | train 0.4471 | val BPC 0.4372 | 0.0h left  * saved
+step   3000 |      69s | train 0.4327 | val BPC 0.4382 | 0.0h left
+step   4000 |      91s | train 0.4250 | val BPC 0.4381 | 0.0h left
+step   5000 |     113s | train 0.4181 | val BPC 0.4403 | 0.0h left
+step   6000 |     136s | train 0.4120 | val BPC 0.4425 | 0.0h left
+step   7000 |     157s | train 0.4068 | val BPC 0.4459 | 0.0h left
+step   8000 |     180s | train 0.4030 | val BPC 0.4497
+best val BPC 0.4372 at step 2000 -> runs\think2m_alone_s0_best.pt
+log -> runs\think2m_alone_s0.csv
+final: best model, val BPC 0.4267 (256 windows) | with at least 128 bytes of context: 0.3393 | next byte right 88.8% | first letters of words 1.267, other bytes 0.276

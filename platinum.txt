@@ -1,0 +1,22 @@
+# PLATINUM - the long run, from scratch, with everything that won in rounds 16 and 17.
+# About 1.5 days on the RTX 5090 (800k steps like gold, so the two compare directly).
+#
+# In it:
+#   --wide_mlp 2.5                 wider MLP in all blocks (round 17 at 60k: -0.021, the biggest single gain)
+#   --intent 0.1 --intent_anneal 0.03,0.06
+#                                  the intention head during the birth of the workspace only:
+#                                  full pull to step 24k, gone at 48k (round 17: annealed -0.008 at 60k, almost free)
+#   --ctx 1024 --batch 16          the transformer sees 1024 bytes (round 17: -0.012 for only 1.1x time)
+#   --related 2 --related_bytes 2048 --rcache_min 6 --age 4,8
+#                                  related articles + age, in the cheap form (same score, less time)
+# Left out: the link graph (+20% time for -0.0007), --ask and --wordend (nothing on top).
+# Related + age stay: the only addition that also helped when added late to a grown model (-0.0033).
+#
+# If it stops: run the SAME command again (it ends in --resume).
+
+python hard_residual_lm.py --data data/enwik8.train --val_file data/enwik8.valid --test_file data/enwik8.test --load_hard runs\ab_w6lm1_hard.pt --d 512 --layers 8 --heads 8 --ctx 1024 --batch 16 --steps 800000 --lr 0.0004 --warmup 2000 --dropout 0.3 --rope --arch modern --hard_feature --words --cache --cache_keep 8 --doc_hist 8192 --cache_orders 2,3,4,5,6,8,10,12,16,24 --class_cache 1 --senses 1 --mem_drop 0.05 --ctx_warmup 64,128,256,512 --ctx_warmup_frac 0.05 --inject 6,7,8 --inject_mode gate --gate_pos 1 --out_mix 1 --mtp 4 --ema 0.999 --wd_skip_1d 1 --wide_mlp 2.5 --intent 0.1 --intent_anneal 0.03,0.06 --related 2 --related_bytes 2048 --rcache_min 6 --age 4,8 --dense 2000,20000 --snapshot_every 50000 --eval_every 5000 --save_every 1 --patience 0 --slide_eval --sample 0 --tag platinum --out runs --resume
+
+# Afterwards, as with gold:
+#   python workspace.py --feat runs\platinum_step2000.pt runs\platinum_step20000.pt runs\platinum_step100000.pt runs\platinum_best.pt --k 50
+#   python experts.py --feat runs\platinum_best.pt
+#   learning while reading on validation (rms, lr 3e-6 / 5e-6 / 1e-5), then the test text once

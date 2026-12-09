@@ -1,0 +1,20 @@
+# "Long-run conditions" test: which tricks still help when the model has seen the text many times?
+# The 400k-step long run reads the 90 MB training text ~73 times, so it is limited by data,
+# not by training time. Here: only the first 5 MB, 20,000 steps = ~65 readings of the same text,
+# dropout 0.3 like the long run. In this situation "more steps" should stop helping (check:
+# base_40k), and what remains is what helps the long run.
+#
+#   python ab.py dl.txt --folder ab_dl --prefix dl
+#
+@common --data data/enwik8.train --val_file data/enwik8.valid --max_bytes 5000000 --d 512 --layers 8 --heads 8 --ctx 512 --batch 32 --steps 20000 --lr 0.0009 --warmup 2000 --dropout 0.3 --rope --arch modern --hard_feature --words --cache --cache_keep 8 --doc_hist 8192 --cache_orders 2,3,4,5,6,8,10,12,16,24 --mem_drop 0.05 --eval_every 1000 --patience 0 --sample 0
+
+# tables from the same 5 MB (built once, runs/ab_small_hard.pt)
+@tables small --words --cache
+
+base        | small |
+base_40k    | small | --steps 40000
+best        | small | --ctx_warmup 64,128,256 --ctx_warmup_frac 0.1 --inject 7,8 --inject_mode gate --mtp 4
+best_ema    | small | --ctx_warmup 64,128,256 --ctx_warmup_frac 0.1 --inject 7,8 --inject_mode gate --mtp 4 --ema 0.999
+best_loop2  | small | --ctx_warmup 64,128,256 --ctx_warmup_frac 0.1 --inject 7,8 --inject_mode gate --mtp 4 --loop 2:6:2
+# needs both seeds of 'best' above (runs/dl_best_s0_best.pt and _s1_)
+born_best   | small | --ctx_warmup 64,128,256 --ctx_warmup_frac 0.1 --inject 7,8 --inject_mode gate --mtp 4 --self_teacher runs/dl_best_s0_best.pt,runs/dl_best_s1_best.pt

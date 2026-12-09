@@ -1,0 +1,46 @@
+# Round 16 (revised after the feedback of 5 December).
+# Same base as rounds 14 and 15: run it in the SAME folder and prefix, so base is not trained again:
+#
+#   python ab.py r16.txt --folder ab_r14 --prefix r14
+#
+# How to read it:
+#  - "ra" = related articles + age sense (round 14: related_age). It is the only thing that also
+#    helped when added late, so it is the new floor. Compare every ra_* line with related_age.
+#  - base25k is the FAIR-TIME control: base trained as long (in minutes) as the slower lines.
+#    A line only really wins if it also beats base25k - or if we only care about the final
+#    level of a long run (then time matters less: gold stopped improving at ~650k anyway).
+#  - Look at the minutes column too.
+@common --data data/enwik8.train --val_file data/enwik8.valid --d 512 --layers 8 --heads 8 --ctx 512 --batch 32 --steps 20000 --lr 0.0009 --warmup 2000 --dropout 0.2 --rope --arch modern --hard_feature --words --cache --cache_keep 8 --doc_hist 8192 --cache_orders 2,3,4,5,6,8,10,12,16,24 --mem_drop 0.05 --eval_every 1000 --patience 0 --sample 0 --ctx_warmup 64,128,256 --ctx_warmup_frac 0.1 --inject 6,7,8 --inject_mode gate --gate_pos 1 --out_mix 1 --mtp 4 --ema 0.999 --senses 1 --class_cache 1 --wd_skip_1d 1 --final_eval_windows 512
+
+@tables w6lm1 --words --fine_classes --sub_source wide --cache --order 6 --long_min 1
+
+base          | w6lm1 | --snapshot_every 2000
+# 0. the fair-time control (about as many minutes as the related-article lines)
+base25k       | w6lm1 | --steps 25000
+
+# 1. Knowledge: choose better, and pay less for it
+ra_links1     | w6lm1 | --related 2 --age 4,8 --related_links 0.1
+ra_links3     | w6lm1 | --related 2 --age 4,8 --related_links 0.3
+# the related expert skips contexts shorter than 6 bytes (most of its cost, mostly noise)
+ra_fast       | w6lm1 | --related 2 --age 4,8 --rcache_min 6
+# half the retrieved bytes (round 15: 4 x 2048 was as good as 2 x 4096)
+ra_rb2048     | w6lm1 | --related 2 --related_bytes 2048 --age 4,8
+
+# 2. Shapers - from scratch, as round 15 taught
+# spell the coming word backwards on the middle layer (last letter + how far it ends)
+ra_wordend    | w6lm1 | --related 2 --age 4,8 --wordend 0.1
+# the intention head only while the model is young: full pull to 20%, gone at 40%.
+# Same as intent_ra (round 15, -0.0101)?  Then the shape STAYS when the pull stops.
+ira_anneal    | w6lm1 | --intent 0.1 --related 2 --age 4,8 --intent_anneal 0.2,0.4 --snapshot_every 2000
+ira_wordend   | w6lm1 | --intent 0.1 --wordend 0.1 --related 2 --age 4,8
+
+# 2b. The workspace ASKS the memory: the intention head's guess ("a city name comes") picks the
+#     rows of a small table counted from the text before the window ("here, city names began
+#     with B, P, B ..."); the answer goes back into the stream after block 4 (zero-start).
+#     The head also learns WHICH question helps, through the answer. Compare with intent_ra (-0.0101).
+#     Snapshots kept, so workspace.py can watch whether the asking changes the workspace.
+ira_ask       | w6lm1 | --intent 0.1 --ask 1 --related 2 --age 4,8 --snapshot_every 2000
+
+# 3. Capacity: one test, with its fair control
+ra_wide26     | w6lm1 | --related 2 --age 4,8 --wide_mlp 2 --wide_layers 2-6
+ra_wide_all   | w6lm1 | --related 2 --age 4,8 --wide_mlp 1.6

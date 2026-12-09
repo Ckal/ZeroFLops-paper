@@ -1,0 +1,28 @@
+data: 5,000,000 train bytes, 5,000,000 val bytes
+hard model loaded from runs\ab_small_hard.pt
+hard model: experts ['ngram_o2', 'ngram', 'ngram_long', 'word', 'cache'] | 7,766,976 table entries | 0s -> runs\ab_small_hard.pt
+document memory: looks back 8192 bytes | cache contexts [2, 3, 4, 5, 6, 8, 10, 12, 16, 24]
+transformer: 26.63M params | mode alone | hard input True | distill off
+step      0 |       2s | train nan | val BPC 8.2647  * saved
+step   1000 |      65s | train 2.6488 | val BPC 1.8524 | 0.3h left  * saved
+step   2000 |     126s | train 1.6023 | val BPC 1.7299 | 0.3h left  * saved
+step   3000 |     188s | train 1.4798 | val BPC 1.6558 | 0.3h left  * saved
+step   4000 |     251s | train 1.3978 | val BPC 1.6280 | 0.3h left  * saved
+step   5000 |     313s | train 1.3393 | val BPC 1.6267 | 0.3h left  * saved
+step   6000 |     375s | train 1.2852 | val BPC 1.6329 | 0.2h left
+step   7000 |     436s | train 1.2456 | val BPC 1.6589 | 0.2h left
+step   8000 |     498s | train 1.2007 | val BPC 1.6626 | 0.2h left
+step   9000 |     560s | train 1.1573 | val BPC 1.6910 | 0.2h left
+step  10000 |     623s | train 1.1176 | val BPC 1.7187 | 0.2h left
+step  11000 |     685s | train 1.0814 | val BPC 1.7623 | 0.2h left
+step  12000 |     747s | train 1.0399 | val BPC 1.8009 | 0.1h left
+step  13000 |     809s | train 1.0013 | val BPC 1.8321 | 0.1h left
+step  14000 |     870s | train 0.9680 | val BPC 1.8600 | 0.1h left
+step  15000 |     932s | train 0.9335 | val BPC 1.8958 | 0.1h left
+step  16000 |     994s | train 0.9020 | val BPC 1.9517 | 0.1h left
+step  17000 |    1055s | train 0.8765 | val BPC 1.9845 | 0.1h left
+step  18000 |    1117s | train 0.8496 | val BPC 2.0112 | 0.0h left
+step  19000 |    1179s | train 0.8329 | val BPC 2.0399 | 0.0h left
+step  20000 |    1241s | train 0.8191 | val BPC 2.0558
+best val BPC 1.6267 at step 5000 -> runs\dl_base_s0_best.pt
+log -> runs\dl_base_s0.csv

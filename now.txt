@@ -1,0 +1,26 @@
+# NOW - no training. Three cheap tests on models you already have. Run them one after the other
+# (or before round 16 starts; they need the GPU for minutes to a few hours, not days).
+
+# 1. A longer document memory for the frozen gold model (only past bytes: legal).
+#    ON VALIDATION ONLY - the test text is scored once, at the very end, with the best setting.
+#    If it runs out of GPU memory: add --eval_windows 1024 (fewer windows; still fine to compare).
+python hard_residual_lm.py --mode eval --ckpt runs\gold_best.pt --data data\enwik8.train --val_file data\enwik8.valid
+python hard_residual_lm.py --mode eval --ckpt runs\gold_best.pt --data data\enwik8.train --val_file data\enwik8.valid --eval_doc_hist 16384
+python hard_residual_lm.py --mode eval --ckpt runs\gold_best.pt --data data\enwik8.train --val_file data\enwik8.valid --eval_doc_hist 32768
+python hard_residual_lm.py --mode eval --ckpt runs\gold_best.pt --data data\enwik8.train --val_file data\enwik8.valid --eval_doc_hist 65536
+python hard_residual_lm.py --mode eval --ckpt runs\gold_best.pt --data data\enwik8.train --val_file data\enwik8.valid --eval_doc_hist 32768 --eval_cache_keep 16
+#    Compare the "MODEL val BPC" lines. If 32768 wins clearly, it also goes into learning-while-reading
+#    and into the final test score.
+
+# 2. The consolidation curve: how much of the knowledge has moved from the tables into the weights,
+#    at each age of the model. Test 3 ("deleted") against test 2 ("in the tables").
+#    The tables without the slice are built once and shared. Use the snapshots you have:  dir runs\gold_step*.pt
+python knowledge_test.py --ckpt runs\gold_step50000.pt --small ""
+python knowledge_test.py --ckpt runs\gold_step100000.pt --small ""
+python knowledge_test.py --ckpt runs\gold_step400000.pt --small ""
+python knowledge_test.py --ckpt runs\gold_best.pt --small ""
+
+# 3. (optional) Which weights should learn while reading? You used all weights (rms, lr 5e-6).
+#    The gates-only version has very few weights and can take a much larger step. On validation:
+#    the same dynamic-evaluation command as before, plus  --dyn_scope gates --dyn_lr 1e-4  (then 3e-4, 1e-3)
+#    and  --dyn_scope iface --dyn_lr 2e-5

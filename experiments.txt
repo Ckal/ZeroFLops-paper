@@ -1,0 +1,68 @@
+# Experiments for ab.py on enwik8. Every run: 20,000 steps, 8 layers, the settings
+# the enwik8 search found. Add a line, start "python ab.py experiments.txt" again:
+# finished runs are kept, only new ones run.
+@common --data data/enwik8.train --val_file data/enwik8.valid --d 512 --layers 8 --heads 8 --ctx 512 --batch 32 --steps 20000 --lr 0.0009 --warmup 2000 --dropout 0.2 --rope --arch modern --hard_feature --words --cache --cache_keep 8 --doc_hist 8192 --cache_orders 2,3,4,5,6,8,10,12,16,24 --mem_drop 0.05 --eval_every 1000 --patience 0 --sample 0
+
+# tables used below ("tab" = runs/p_e8_tab_hard.pt, which you already have)
+@tables wide --words --fine_classes --sub_source wide --cache
+@tables rand --words --fine_classes --sub_source random --cache
+
+# name      | tables | what differs from the common options
+base        | tab    |
+short10     | tab    | --ctx_warmup 64,128,256 --ctx_warmup_frac 0.1
+memfade     | tab    | --mem_drop 0 --mem_drop_end 0.2
+memdrop10   | tab    | --mem_drop 0.1
+short_fade  | tab    | --ctx_warmup 64,128,256 --ctx_warmup_frac 0.1 --mem_drop 0 --mem_drop_end 0.2
+late_gate   | tab    | --inject 6 --inject_mode gate
+
+# --- round 2: combine the two winners, and the new senses (hard model 2)
+short_gate  | tab    | --ctx_warmup 64,128,256 --ctx_warmup_frac 0.1 --inject 6 --inject_mode gate
+gate7       | tab    | --inject 7 --inject_mode gate
+score       | tab    | --scoreboard 64
+struct      | tab    | --structure 1
+senses      | tab    | --scoreboard 64 --structure 1
+all_in      | tab    | --ctx_warmup 64,128,256 --ctx_warmup_frac 0.1 --inject 6 --inject_mode gate --scoreboard 64 --structure 1
+
+# --- round 3: the memory as late as possible, combined with short windows first
+short_gate7      | tab | --ctx_warmup 64,128,256 --ctx_warmup_frac 0.1 --inject 7 --inject_mode gate
+out              | tab | --inject 8 --inject_mode gate
+gate7_out        | tab | --inject 7,8 --inject_mode gate
+short_gate7_out  | tab | --ctx_warmup 64,128,256 --ctx_warmup_frac 0.1 --inject 7,8 --inject_mode gate
+short05_gate7    | tab | --ctx_warmup 64,128,256 --ctx_warmup_frac 0.05 --inject 7 --inject_mode gate
+short_gate7_md10 | tab | --ctx_warmup 64,128,256 --ctx_warmup_frac 0.1 --inject 7 --inject_mode gate --mem_drop 0.1
+
+# --- round 4: train the model to think ahead (multi-byte prediction; extra heads only in training)
+mtp4             | tab | --mtp 4
+mtp4_light       | tab | --mtp 4 --mtp_weight 0.1
+mtp8             | tab | --mtp 8
+short_gate7_mtp4 | tab | --ctx_warmup 64,128,256 --ctx_warmup_frac 0.1 --inject 7 --inject_mode gate --mtp 4
+
+# --- round 5: loop the middle layers (same weights, more thinking; each run takes ~1.5x as long)
+loop2            | tab | --loop 2:6:2
+loop3            | tab | --loop 2:6:3
+short_gate7_loop | tab | --ctx_warmup 64,128,256 --ctx_warmup_frac 0.1 --inject 7 --inject_mode gate --loop 2:6:2
+
+# --- round 6: the best recipe so far, with and without meaning classes (semantics)
+best             | tab  | --ctx_warmup 64,128,256 --ctx_warmup_frac 0.1 --inject 7,8 --inject_mode gate --mtp 4
+best_wide        | wide | --ctx_warmup 64,128,256 --ctx_warmup_frac 0.1 --inject 7,8 --inject_mode gate --mtp 4
+best_rand        | rand | --ctx_warmup 64,128,256 --ctx_warmup_frac 0.1 --inject 7,8 --inject_mode gate --mtp 4
+
+# --- round 7: the loop on top of the best recipe, and the fair controls
+best_loop2       | tab | --ctx_warmup 64,128,256 --ctx_warmup_frac 0.1 --inject 7,8 --inject_mode gate --mtp 4 --loop 2:6:2
+best_loop3       | tab | --ctx_warmup 64,128,256 --ctx_warmup_frac 0.1 --inject 7,8 --inject_mode gate --mtp 4 --loop 2:6:3
+# controls: the base model with the same COMPUTE as the loops (more steps instead of more passes)
+base_30k         | tab | --steps 30000
+base_40k         | tab | --steps 40000
+
+# --- round 8: "what stays": averaged weights (EMA). Validation and the saved model use the
+#     average of the last ~1000 steps instead of the last step. No extra time.
+base_ema         | tab | --ema 0.999
+best_ema         | tab | --ctx_warmup 64,128,256 --ctx_warmup_frac 0.1 --inject 7,8 --inject_mode gate --mtp 4 --ema 0.999
+
+# --- round 9: learn the same thing again, from our own "parents" (born-again training).
+#     The new model learns from the real next byte AND from the averaged opinion of the two
+#     finished seeds (which also says which wrong answers were nearly right). Only our own
+#     models, no outside data. Needs rounds 1 and 6 finished. ~1.7x the time of a normal run:
+#     compare with base_30k / base_40k from round 7, not only with base.
+born_base        | tab | --self_teacher runs/ab_base_s0_best.pt,runs/ab_base_s1_best.pt
+born_best        | tab | --ctx_warmup 64,128,256 --ctx_warmup_frac 0.1 --inject 7,8 --inject_mode gate --mtp 4 --self_teacher runs/ab_best_s0_best.pt,runs/ab_best_s1_best.pt

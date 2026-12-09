@@ -1,0 +1,42 @@
+data: 90,000,000 train bytes, 5,000,000 val bytes
+hard model loaded from runs\ab_w6lm1_hard.pt
+hard model: experts ['ngram_o2', 'ngram', 'ngram_long', 'word', 'cache', 'ccache'] | 221,976,663 table entries | 1s -> runs\ab_w6lm1_hard.pt
+document memory: looks back 8192 bytes | cache contexts [2, 3, 4, 5, 6, 8, 10, 12, 16, 24] | class cache
+transformer: 27.33M params | mode alone | hard input True | distill off
+--wd_skip_1d: 10,568 weights without decay
+short windows first: [64, 128, 256] bytes over the first 10% of steps, then 512
+--ema 0.999: validation, the best model and the final scores use averaged weights
+step      0 |       5s | train nan | val BPC 8.2062  * saved
+step   2000 |     169s | train 1.4447 | val BPC 1.3383 | 1.3h left  * saved
+step   4000 |     329s | train 1.2788 | val BPC 1.2590 | 1.3h left  * saved
+step   6000 |     494s | train 1.2252 | val BPC 1.2076 | 1.2h left  * saved
+step   8000 |     664s | train 1.1857 | val BPC 1.1797 | 1.2h left  * saved
+step  10000 |     834s | train 1.1677 | val BPC 1.1642 | 1.2h left  * saved
+step  12000 |    1003s | train 1.1559 | val BPC 1.1518 | 1.1h left  * saved
+step  14000 |    1173s | train 1.1463 | val BPC 1.1431 | 1.1h left  * saved
+step  16000 |    1343s | train 1.1377 | val BPC 1.1358 | 1.0h left  * saved
+step  18000 |    1512s | train 1.1290 | val BPC 1.1288 | 1.0h left  * saved
+step  20000 |    1682s | train 1.1234 | val BPC 1.1229 | 0.9h left  * saved
+step  22000 |    1852s | train 1.1150 | val BPC 1.1176 | 0.9h left  * saved
+step  24000 |    2022s | train 1.1117 | val BPC 1.1133 | 0.8h left  * saved
+step  26000 |    2188s | train 1.1058 | val BPC 1.1092 | 0.8h left  * saved
+step  28000 |    2353s | train 1.1001 | val BPC 1.1047 | 0.7h left  * saved
+step  30000 |    2519s | train 1.0986 | val BPC 1.1015 | 0.7h left  * saved
+step  32000 |    2685s | train 1.0898 | val BPC 1.0978 | 0.7h left  * saved
+step  34000 |    2851s | train 1.0844 | val BPC 1.0943 | 0.6h left  * saved
+step  36000 |    3017s | train 1.0776 | val BPC 1.0918 | 0.6h left  * saved
+step  38000 |    3183s | train 1.0722 | val BPC 1.0883 | 0.5h left  * saved
+step  40000 |    3349s | train 1.0655 | val BPC 1.0853 | 0.5h left  * saved
+step  42000 |    3515s | train 1.0613 | val BPC 1.0826 | 0.4h left  * saved
+step  44000 |    3680s | train 1.0539 | val BPC 1.0800 | 0.4h left  * saved
+step  46000 |    3847s | train 1.0510 | val BPC 1.0778 | 0.3h left  * saved
+step  48000 |    4013s | train 1.0443 | val BPC 1.0756 | 0.3h left  * saved
+step  50000 |    4178s | train 1.0398 | val BPC 1.0735 | 0.2h left  * saved
+step  52000 |    4344s | train 1.0334 | val BPC 1.0720 | 0.2h left  * saved
+step  54000 |    4509s | train 1.0289 | val BPC 1.0704 | 0.1h left  * saved
+step  56000 |    4675s | train 1.0281 | val BPC 1.0689 | 0.1h left  * saved
+step  58000 |    4842s | train 1.0249 | val BPC 1.0681 | 0.0h left  * saved
+step  60000 |    5007s | train 1.0223 | val BPC 1.0674  * saved
+best val BPC 1.0674 at step 60000 -> runs\r17_anneal_s1_best.pt
+log -> runs\r17_anneal_s1.csv
+final: best model, val BPC 1.0582 (512 windows) | with at least 256 bytes of context: 1.0349 | next byte right 78.2% | first letters of words 3.020, other bytes 0.726

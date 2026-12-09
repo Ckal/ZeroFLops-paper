@@ -1,0 +1,25 @@
+# Round 15: the intention head, pushed further - and the memory read in the middle.
+# Same base as round 14: run it in the SAME folder and prefix, so base is not trained again:
+#
+#   python ab.py r15.txt --folder ab_r14 --prefix r14
+#
+@common --data data/enwik8.train --val_file data/enwik8.valid --d 512 --layers 8 --heads 8 --ctx 512 --batch 32 --steps 20000 --lr 0.0009 --warmup 2000 --dropout 0.2 --rope --arch modern --hard_feature --words --cache --cache_keep 8 --doc_hist 8192 --cache_orders 2,3,4,5,6,8,10,12,16,24 --mem_drop 0.05 --eval_every 1000 --patience 0 --sample 0 --ctx_warmup 64,128,256 --ctx_warmup_frac 0.1 --inject 6,7,8 --inject_mode gate --gate_pos 1 --out_mix 1 --mtp 4 --ema 0.999 --senses 1 --class_cache 1 --wd_skip_1d 1 --final_eval_windows 512
+
+@tables w6lm1 --words --fine_classes --sub_source wide --cache --order 6 --long_min 1
+
+base         | w6lm1 | --snapshot_every 2000
+
+# how strong should the intention head pull? (round 14: 0.1 after block 4 = -0.0073)
+intent05     | w6lm1 | --intent 0.05
+intent2      | w6lm1 | --intent 0.2
+intent3      | w6lm1 | --intent 0.3
+# inner monologue: the named word class goes back into the stream, so layers 5-8 can use it
+intent_feed  | w6lm1 | --intent 0.1 --intent_feed 1
+# the two winners of round 14 together
+intent_ra    | w6lm1 | --intent 0.1 --related 2 --age 4,8
+intent_r4a   | w6lm1 | --intent 0.1 --related 4 --related_bytes 2048 --age 4,8
+# the stack sense helps markup in theory; with the intention head?
+intent_stack | w6lm1 | --intent 0.1 --stack 1
+# the memory re-read in the middle too (gate mode, zero-start): before blocks 4 and 5 as well
+gate45       | w6lm1 | --inject 4,5,6,7,8
+intent_gate45 | w6lm1 | --intent 0.1 --inject 4,5,6,7,8

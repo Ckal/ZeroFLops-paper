@@ -1,0 +1,23 @@
+name,seed,tables,options,best_val,best_step,minutes
+base,0,wide,,1.1722,20000,23
+base,1,wide,,1.1734,20000,25
+cache48,0,wide,"--cache_orders 2,3,4,5,6,8,10,12,16,24,32,48",1.1722,20000,23
+keep16,0,wide,--cache_keep 16,1.1733,20000,24
+hist16k,0,wide,--doc_hist 16384,1.1730,20000,23
+ccache,0,wide,--class_cache 1,1.1685,20000,24
+ccache,1,wide,--class_cache 1,1.1689,20000,24
+long32,0,wlong,,1.1723,20000,23
+order6,0,word6,,1.1706,20000,23
+order6,1,word6,,1.1696,20000,23
+senses2,0,wide,--senses 1,1.1683,20000,24
+senses2,1,wide,--senses 1,1.1676,20000,24
+gatepos,0,wide,--gate_pos 1,1.1527,20000,22
+gatepos,1,wide,--gate_pos 1,1.1527,20000,23
+senses_pos,0,wide,--senses 1 --gate_pos 1,1.1483,20000,24
+senses_pos,1,wide,--senses 1 --gate_pos 1,1.1475,20000,24
+layers12,0,wide,--layers 12,1.1575,20000,29
+layers12,1,wide,--layers 12,1.1556,20000,29
+loop2,0,wide,--loop 2:6:2,1.1566,20000,29
+loop2,1,wide,--loop 2:6:2,1.1574,20000,28
+steps30k,0,wide,--steps 30000,1.1464,30000,33
+steps30k,1,wide,--steps 30000,1.1445,30000,33

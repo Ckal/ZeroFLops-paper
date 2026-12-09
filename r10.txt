@@ -1,0 +1,31 @@
+# Round 10: tune the MEMORY, the new senses, and the architecture - on top of the best so far.
+# 'base' here = the best recipe + averaged weights + meaning classes (wide tables), i.e. the
+# recipe the long run would use today. Every line changes ONE thing against it.
+#
+#   python ab.py r10.txt --folder ab_r10 --prefix r10
+#
+@common --data data/enwik8.train --val_file data/enwik8.valid --d 512 --layers 8 --heads 8 --ctx 512 --batch 32 --steps 20000 --lr 0.0009 --warmup 2000 --dropout 0.2 --rope --arch modern --hard_feature --words --cache --cache_keep 8 --doc_hist 8192 --cache_orders 2,3,4,5,6,8,10,12,16,24 --mem_drop 0.05 --eval_every 1000 --patience 0 --sample 0 --ctx_warmup 64,128,256 --ctx_warmup_frac 0.1 --inject 7,8 --inject_mode gate --mtp 4 --ema 0.999
+
+@tables wide  --words --fine_classes --sub_source wide --cache
+@tables wlong --words --fine_classes --sub_source wide --cache --long_orders 8,12,16,24,32
+@tables word6 --words --fine_classes --sub_source wide --cache --order 6
+
+base        | wide  |
+
+# --- the memory (worth ~0.6 bpc in total, not tuned since the class sweep)
+cache48     | wide  | --cache_orders 2,3,4,5,6,8,10,12,16,24,32,48
+keep16      | wide  | --cache_keep 16
+hist16k     | wide  | --doc_hist 16384
+ccache      | wide  | --class_cache 1
+long32      | wlong |
+order6      | word6 |
+
+# --- the senses, version 2 (loud enough now), and "whom to trust HERE"
+senses2     | wide  | --senses 1
+gatepos     | wide  | --gate_pos 1
+senses_pos  | wide  | --senses 1 --gate_pos 1
+
+# --- architecture at the same recipe: 12 real layers, the loop, and its fair control
+layers12    | wide  | --layers 12
+loop2       | wide  | --loop 2:6:2
+steps30k    | wide  | --steps 30000

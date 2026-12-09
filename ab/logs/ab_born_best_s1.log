@@ -1,0 +1,31 @@
+data: 90,000,000 train bytes, 5,000,000 val bytes
+hard model loaded from runs/p_e8_tab_hard.pt
+hard model: experts ['ngram_o2', 'ngram', 'ngram_long', 'word', 'cache'] | 81,785,402 table entries | 1s -> runs\p_e8_tab_hard.pt
+document memory: looks back 8192 bytes | cache contexts [2, 3, 4, 5, 6, 8, 10, 12, 16, 24]
+teacher (own model): runs/ab_best_s0_best.pt | 27.0M params | val BPC 1.1785
+teacher (own model): runs/ab_best_s1_best.pt | 27.0M params | val BPC 1.1787
+transformer: 27.02M params | mode alone | hard input True | distill off
+short windows first: [64, 128, 256] bytes over the first 10% of steps, then 512
+step      0 |       3s | train nan | val BPC 8.1778  * saved
+step   1000 |      85s | train 2.6294 | val BPC 1.6492 | distill 2.6145 | 0.4h left  * saved
+step   2000 |     167s | train 1.5368 | val BPC 1.4638 | distill 1.5141 | 0.4h left  * saved
+step   3000 |     253s | train 1.3834 | val BPC 1.3581 | distill 1.3541 | 0.4h left  * saved
+step   4000 |     339s | train 1.3086 | val BPC 1.3123 | distill 1.2761 | 0.4h left  * saved
+step   5000 |     424s | train 1.2734 | val BPC 1.2854 | distill 1.2404 | 0.4h left  * saved
+step   6000 |     509s | train 1.2449 | val BPC 1.2647 | distill 1.2129 | 0.3h left  * saved
+step   7000 |     594s | train 1.2300 | val BPC 1.2518 | distill 1.1999 | 0.3h left  * saved
+step   8000 |     679s | train 1.2129 | val BPC 1.2384 | distill 1.1855 | 0.3h left  * saved
+step   9000 |     763s | train 1.2012 | val BPC 1.2267 | distill 1.1759 | 0.3h left  * saved
+step  10000 |     848s | train 1.1945 | val BPC 1.2188 | distill 1.1720 | 0.2h left  * saved
+step  11000 |     933s | train 1.1786 | val BPC 1.2129 | distill 1.1598 | 0.2h left  * saved
+step  12000 |    1017s | train 1.1711 | val BPC 1.2032 | distill 1.1560 | 0.2h left  * saved
+step  13000 |    1103s | train 1.1643 | val BPC 1.1961 | distill 1.1517 | 0.2h left  * saved
+step  14000 |    1187s | train 1.1562 | val BPC 1.1910 | distill 1.1470 | 0.1h left  * saved
+step  15000 |    1272s | train 1.1500 | val BPC 1.1863 | distill 1.1437 | 0.1h left  * saved
+step  16000 |    1357s | train 1.1425 | val BPC 1.1818 | distill 1.1394 | 0.1h left  * saved
+step  17000 |    1441s | train 1.1393 | val BPC 1.1778 | distill 1.1384 | 0.1h left  * saved
+step  18000 |    1526s | train 1.1388 | val BPC 1.1753 | distill 1.1390 | 0.0h left  * saved
+step  19000 |    1611s | train 1.1364 | val BPC 1.1719 | distill 1.1389 | 0.0h left  * saved
+step  20000 |    1696s | train 1.1331 | val BPC 1.1715 | distill 1.1376  * saved
+best val BPC 1.1715 at step 20000 -> runs\ab_born_best_s1_best.pt
+log -> runs\ab_born_best_s1.csv

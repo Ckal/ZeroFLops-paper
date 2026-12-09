@@ -1,0 +1,48 @@
+data: 90,000,000 train bytes, 5,000,000 val bytes
+hard model loaded from runs/p_e8_tab_hard.pt
+hard model: experts ['ngram_o2', 'ngram', 'ngram_long', 'word', 'cache'] | 81,785,402 table entries | 1s -> runs\p_e8_tab_hard.pt
+document memory: looks back 8192 bytes | cache contexts [2, 3, 4, 5, 6, 8, 10, 12, 16, 24]
+transformer: 26.63M params | mode alone | hard input True | distill off
+step      0 |       3s | train nan | val BPC 8.2729  * saved
+step   1000 |      66s | train 2.5547 | val BPC 1.6553 | 0.7h left  * saved
+step   2000 |     129s | train 1.5440 | val BPC 1.5111 | 0.7h left  * saved
+step   3000 |     192s | train 1.4405 | val BPC 1.4293 | 0.7h left  * saved
+step   4000 |     256s | train 1.3804 | val BPC 1.3911 | 0.6h left  * saved
+step   5000 |     319s | train 1.3504 | val BPC 1.3683 | 0.6h left  * saved
+step   6000 |     382s | train 1.3225 | val BPC 1.3406 | 0.6h left  * saved
+step   7000 |     444s | train 1.3053 | val BPC 1.3222 | 0.6h left  * saved
+step   8000 |     507s | train 1.2873 | val BPC 1.3061 | 0.6h left  * saved
+step   9000 |     567s | train 1.2744 | val BPC 1.2937 | 0.5h left  * saved
+step  10000 |     627s | train 1.2627 | val BPC 1.2793 | 0.5h left  * saved
+step  11000 |     689s | train 1.2523 | val BPC 1.2725 | 0.5h left  * saved
+step  12000 |     752s | train 1.2429 | val BPC 1.2662 | 0.5h left  * saved
+step  13000 |     814s | train 1.2318 | val BPC 1.2553 | 0.5h left  * saved
+step  14000 |     877s | train 1.2284 | val BPC 1.2493 | 0.5h left  * saved
+step  15000 |     939s | train 1.2199 | val BPC 1.2475 | 0.4h left  * saved
+step  16000 |    1002s | train 1.2128 | val BPC 1.2366 | 0.4h left  * saved
+step  17000 |    1064s | train 1.2067 | val BPC 1.2316 | 0.4h left  * saved
+step  18000 |    1126s | train 1.1941 | val BPC 1.2265 | 0.4h left  * saved
+step  19000 |    1189s | train 1.1920 | val BPC 1.2217 | 0.4h left  * saved
+step  20000 |    1251s | train 1.1877 | val BPC 1.2149 | 0.3h left  * saved
+step  21000 |    1314s | train 1.1802 | val BPC 1.2089 | 0.3h left  * saved
+step  22000 |    1376s | train 1.1747 | val BPC 1.2048 | 0.3h left  * saved
+step  23000 |    1433s | train 1.1734 | val BPC 1.2015 | 0.3h left  * saved
+step  24000 |    1491s | train 1.1656 | val BPC 1.1957 | 0.3h left  * saved
+step  25000 |    1549s | train 1.1607 | val BPC 1.1914 | 0.3h left  * saved
+step  26000 |    1606s | train 1.1537 | val BPC 1.1871 | 0.2h left  * saved
+step  27000 |    1665s | train 1.1485 | val BPC 1.1856 | 0.2h left  * saved
+step  28000 |    1723s | train 1.1457 | val BPC 1.1789 | 0.2h left  * saved
+step  29000 |    1780s | train 1.1434 | val BPC 1.1752 | 0.2h left  * saved
+step  30000 |    1838s | train 1.1347 | val BPC 1.1730 | 0.2h left  * saved
+step  31000 |    1895s | train 1.1308 | val BPC 1.1697 | 0.2h left  * saved
+step  32000 |    1953s | train 1.1306 | val BPC 1.1660 | 0.1h left  * saved
+step  33000 |    2011s | train 1.1243 | val BPC 1.1631 | 0.1h left  * saved
+step  34000 |    2068s | train 1.1178 | val BPC 1.1601 | 0.1h left  * saved
+step  35000 |    2126s | train 1.1210 | val BPC 1.1590 | 0.1h left  * saved
+step  36000 |    2184s | train 1.1152 | val BPC 1.1560 | 0.1h left  * saved
+step  37000 |    2241s | train 1.1139 | val BPC 1.1545 | 0.1h left  * saved
+step  38000 |    2299s | train 1.1091 | val BPC 1.1535 | 0.0h left  * saved
+step  39000 |    2356s | train 1.1088 | val BPC 1.1515 | 0.0h left  * saved
+step  40000 |    2414s | train 1.1082 | val BPC 1.1502  * saved
+best val BPC 1.1502 at step 40000 -> runs\ab_base_40k_s0_best.pt
+log -> runs\ab_base_40k_s0.csv

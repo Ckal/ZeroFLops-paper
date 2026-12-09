@@ -1,0 +1,32 @@
+data: 90,000,000 train bytes, 5,000,000 val bytes
+hard model loaded from runs\ab_w6lm1_hard.pt
+hard model: experts ['ngram_o2', 'ngram', 'ngram_long', 'word', 'cache', 'ccache'] | 221,976,663 table entries | 2s -> runs\ab_w6lm1_hard.pt
+document memory: looks back 8192 bytes | cache contexts [2, 3, 4, 5, 6, 8, 10, 12, 16, 24] | class cache
+transformer: 27.46M params | mode alone | hard input True | distill off
+--wd_skip_1d: 10,568 weights without decay
+short windows first: [64, 128, 256] bytes over the first 10% of steps, then 512
+--ema 0.999: validation, the best model and the final scores use averaged weights
+step      0 |       5s | train nan | val BPC 8.2062  * saved
+step   1000 |      89s | train 1.5510 | val BPC 1.3588 | 0.5h left  * saved
+step   2000 |     172s | train 1.3186 | val BPC 1.3015 | 0.4h left  * saved
+step   3000 |     258s | train 1.2754 | val BPC 1.2573 | 0.4h left  * saved
+step   4000 |     345s | train 1.2346 | val BPC 1.2262 | 0.4h left  * saved
+step   5000 |     431s | train 1.2129 | val BPC 1.2072 | 0.4h left  * saved
+step   6000 |     517s | train 1.1925 | val BPC 1.1927 | 0.3h left  * saved
+step   7000 |     603s | train 1.1821 | val BPC 1.1812 | 0.3h left  * saved
+step   8000 |     691s | train 1.1683 | val BPC 1.1720 | 0.3h left  * saved
+step   9000 |     776s | train 1.1587 | val BPC 1.1638 | 0.3h left  * saved
+step  10000 |     863s | train 1.1534 | val BPC 1.1567 | 0.2h left  * saved
+step  11000 |     948s | train 1.1380 | val BPC 1.1502 | 0.2h left  * saved
+step  12000 |    1034s | train 1.1309 | val BPC 1.1442 | 0.2h left  * saved
+step  13000 |    1120s | train 1.1244 | val BPC 1.1389 | 0.2h left  * saved
+step  14000 |    1206s | train 1.1161 | val BPC 1.1341 | 0.1h left  * saved
+step  15000 |    1292s | train 1.1095 | val BPC 1.1301 | 0.1h left  * saved
+step  16000 |    1378s | train 1.1015 | val BPC 1.1267 | 0.1h left  * saved
+step  17000 |    1463s | train 1.0972 | val BPC 1.1237 | 0.1h left  * saved
+step  18000 |    1549s | train 1.0964 | val BPC 1.1209 | 0.0h left  * saved
+step  19000 |    1635s | train 1.0937 | val BPC 1.1188 | 0.0h left  * saved
+step  20000 |    1722s | train 1.0903 | val BPC 1.1169  * saved
+best val BPC 1.1169 at step 20000 -> runs\r14_intent_feed_s1_best.pt
+log -> runs\r14_intent_feed_s1.csv
+final: best model, val BPC 1.1081 (512 windows) | with at least 256 bytes of context: 1.0867 | next byte right 77.2% | first letters of words 3.098, other bytes 0.771

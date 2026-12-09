@@ -1,0 +1,16 @@
+# thinkworld.py MEM: facts only in the memory. Score with thinkworld.py score (see its help).
+@common --data data/think2/train.txt --val_file data/think2/valid.txt --foreign_tables 1 --lib_path data/think2/memory_lib.pt --ctx 256 --steps 8000 --dropout 0.1 --d 256 --layers 4 --heads 4 --batch 32 --lr 0.002 --warmup 500 --rope --arch modern --eval_every 1000 --patience 0 --sample 0 --mtp 2 --ema 0.999 --wd_skip_1d 1 --final_eval_windows 256
+
+@tables think2mem --data data/think2/memory.txt --val_file data/think2/valid.txt --words --fine_classes --cache --order 6 --long_min 1
+@tables think2clo --data data/think2/memory_closure.txt --val_file data/think2/valid.txt --words --fine_classes --cache --order 6 --long_min 1
+
+# no memory: the test people cannot be known at all
+alone    | -      |
+# tables + document memory: 'Zorbin works for' -> the company (one hop)
+base     | think2mem | --hard_feature --words --cache --cache_keep 8 --doc_hist 1024 --cache_orders 2,3,4,6,8,12 --inject 3,4 --inject_mode gate --gate_pos 1 --out_mix 1 --senses 1 --related_min 32
+# + 4 related pages per window (found by the words in the dossier so far)
+related  | think2mem | --hard_feature --words --cache --cache_keep 8 --doc_hist 1024 --cache_orders 2,3,4,6,8,12 --inject 3,4 --inject_mode gate --gate_pos 1 --out_mix 1 --senses 1 --related_min 32 --related 4 --related_bytes 512
+# the SHORTCUT on purpose: company and city pages list their members
+closure  | think2clo | --hard_feature --words --cache --cache_keep 8 --doc_hist 1024 --cache_orders 2,3,4,6,8,12 --inject 3,4 --inject_mode gate --gate_pos 1 --out_mix 1 --senses 1 --related_min 32 --related 4 --related_bytes 512 --lib_path data/think2/memory_closure_lib.pt
+# the intention head on top (it learns which KIND of word comes: a city, a country)
+intent   | think2mem | --hard_feature --words --cache --cache_keep 8 --doc_hist 1024 --cache_orders 2,3,4,6,8,12 --inject 3,4 --inject_mode gate --gate_pos 1 --out_mix 1 --senses 1 --related_min 32 --related 4 --related_bytes 512 --intent 0.1

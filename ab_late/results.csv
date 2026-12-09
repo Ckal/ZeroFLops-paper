@@ -1,0 +1,11 @@
+name,seed,tables,options,best_val,best_step,minutes,first_letters
+base,0,-,,1.0428,40000,55,2.957
+base,1,-,,1.0429,40000,54,2.955
+intent,0,-,--intent 0.1,1.0444,40000,55,2.957
+intent_feed,0,-,--intent 0.1 --intent_feed 1,1.0439,40000,56,2.957
+doubt,0,-,--senses 2,1.0420,40000,54,2.955
+stack,0,-,--stack 1,1.0423,40000,56,2.956
+age,0,-,"--age 4,8",1.0421,40000,56,2.954
+related_age,0,-,"--related 2 --age 4,8",1.0394,40000,68,2.951
+related_age,1,-,"--related 2 --age 4,8",1.0397,40000,70,2.951
+lie2,0,-,--mem_lie 0.02,1.0430,40000,53,2.956

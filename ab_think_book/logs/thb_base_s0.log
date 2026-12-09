@@ -1,0 +1,28 @@
+data: 27,914,257 train bytes, 927,251 val bytes
+transformer: 3.41M params | mode alone | hard input False | distill off
+--wd_skip_1d: 2,304 weights without decay
+--ema 0.999: validation, the best model and the final scores use averaged weights
+step      0 |       0s | train nan | val BPC 8.2525  * saved
+step   1000 |      12s | train 1.5432 | val BPC 1.1586 | 0.1h left  * saved
+step   2000 |      23s | train 1.0117 | val BPC 0.9428 | 0.1h left  * saved
+step   3000 |      35s | train 0.9420 | val BPC 0.9183 | 0.1h left  * saved
+step   4000 |      46s | train 0.9128 | val BPC 0.8876 | 0.1h left  * saved
+step   5000 |      58s | train 0.8754 | val BPC 0.8416 | 0.0h left  * saved
+step   6000 |      69s | train 0.8362 | val BPC 0.7981 | 0.0h left  * saved
+step   7000 |      80s | train 0.8102 | val BPC 0.7697 | 0.0h left  * saved
+step   8000 |      92s | train 0.7931 | val BPC 0.7538 | 0.0h left  * saved
+step   9000 |     103s | train 0.7821 | val BPC 0.7448 | 0.0h left  * saved
+step  10000 |     115s | train 0.7739 | val BPC 0.7391 | 0.0h left  * saved
+step  11000 |     126s | train 0.7653 | val BPC 0.7350 | 0.0h left  * saved
+step  12000 |     138s | train 0.7599 | val BPC 0.7319 | 0.0h left  * saved
+step  13000 |     149s | train 0.7537 | val BPC 0.7296 | 0.0h left  * saved
+step  14000 |     161s | train 0.7494 | val BPC 0.7274 | 0.0h left  * saved
+step  15000 |     172s | train 0.7449 | val BPC 0.7257 | 0.0h left  * saved
+step  16000 |     183s | train 0.7415 | val BPC 0.7244 | 0.0h left  * saved
+step  17000 |     195s | train 0.7382 | val BPC 0.7233 | 0.0h left  * saved
+step  18000 |     206s | train 0.7358 | val BPC 0.7223 | 0.0h left  * saved
+step  19000 |     218s | train 0.7334 | val BPC 0.7216 | 0.0h left  * saved
+step  20000 |     229s | train 0.7320 | val BPC 0.7209  * saved
+best val BPC 0.7209 at step 20000 -> runs\thb_base_s0_best.pt
+log -> runs\thb_base_s0.csv
+final: best model, val BPC 0.7237 (256 windows) | with at least 256 bytes of context: 0.6255 | next byte right 81.7% | first letters of words 1.203, other bytes 0.622

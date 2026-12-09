@@ -1,0 +1,10 @@
+name,seed,tables,options,best_val,best_step,minutes,first_letters
+base,0,think2mem,"--hard_feature --words --cache --cache_keep 8 --doc_hist 1024 --cache_orders 2,3,4,6,8,12 --inject 3,4 --inject_mode gate --gate_pos 1 --out_mix 1 --senses 1 --related_min 32",0.3222,8000,13,1.181
+base,1,think2mem,"--hard_feature --words --cache --cache_keep 8 --doc_hist 1024 --cache_orders 2,3,4,6,8,12 --inject 3,4 --inject_mode gate --gate_pos 1 --out_mix 1 --senses 1 --related_min 32",0.3224,8000,13,1.182
+alone,0,-,,0.4372,2000,3,1.267
+related,0,think2mem,"--hard_feature --words --cache --cache_keep 8 --doc_hist 1024 --cache_orders 2,3,4,6,8,12 --inject 3,4 --inject_mode gate --gate_pos 1 --out_mix 1 --senses 1 --related_min 32 --related 4 --related_bytes 512",0.3017,8000,23,1.122
+related,1,think2mem,"--hard_feature --words --cache --cache_keep 8 --doc_hist 1024 --cache_orders 2,3,4,6,8,12 --inject 3,4 --inject_mode gate --gate_pos 1 --out_mix 1 --senses 1 --related_min 32 --related 4 --related_bytes 512",0.3019,8000,23,1.124
+closure,0,think2clo,"--hard_feature --words --cache --cache_keep 8 --doc_hist 1024 --cache_orders 2,3,4,6,8,12 --inject 3,4 --inject_mode gate --gate_pos 1 --out_mix 1 --senses 1 --related_min 32 --related 4 --related_bytes 512 --lib_path data/think2/memory_closure_lib.pt",0.3007,8000,23,1.146
+closure,1,think2clo,"--hard_feature --words --cache --cache_keep 8 --doc_hist 1024 --cache_orders 2,3,4,6,8,12 --inject 3,4 --inject_mode gate --gate_pos 1 --out_mix 1 --senses 1 --related_min 32 --related 4 --related_bytes 512 --lib_path data/think2/memory_closure_lib.pt",0.3008,8000,23,1.145
+intent,0,think2mem,"--hard_feature --words --cache --cache_keep 8 --doc_hist 1024 --cache_orders 2,3,4,6,8,12 --inject 3,4 --inject_mode gate --gate_pos 1 --out_mix 1 --senses 1 --related_min 32 --related 4 --related_bytes 512 --intent 0.1",0.3017,8000,24,1.123
+intent,1,think2mem,"--hard_feature --words --cache --cache_keep 8 --doc_hist 1024 --cache_orders 2,3,4,6,8,12 --inject 3,4 --inject_mode gate --gate_pos 1 --out_mix 1 --senses 1 --related_min 32 --related 4 --related_bytes 512 --intent 0.1",0.3012,8000,23,1.122

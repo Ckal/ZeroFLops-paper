@@ -1,0 +1,18 @@
+# thinkworld.py MEM: facts only in the memory. Score with:
+#   python thinkworld.py score --feat runs/thm_base_s0_best.pt runs/thm_related_s0_best.pt runs/thm_closure_s0_best.pt
+#   python thinkworld.py score --edit --feat runs/thm_related_s0_best.pt      (the redirect test)
+@common --data data/think/train.txt --val_file data/think/valid.txt --foreign_tables 1 --lib_path data/think/memory_lib.pt --ctx 256 --steps 8000 --dropout 0.1 --d 256 --layers 4 --heads 4 --batch 32 --lr 0.002 --warmup 500 --rope --arch modern --eval_every 1000 --patience 0 --sample 0 --mtp 2 --ema 0.999 --wd_skip_1d 1 --final_eval_windows 256
+
+@tables thkmem --data data/think/memory.txt --val_file data/think/valid.txt --words --fine_classes --cache --order 6 --long_min 1
+@tables thkclo --data data/think/memory_closure.txt --val_file data/think/valid.txt --words --fine_classes --cache --order 6 --long_min 1
+
+# no memory: the test people cannot be known at all
+alone    | -      |
+# tables + document memory: 'Zorbin works for' -> the company (one hop)
+base     | thkmem | --hard_feature --words --cache --cache_keep 8 --doc_hist 1024 --cache_orders 2,3,4,6,8,12 --inject 3,4 --inject_mode gate --gate_pos 1 --out_mix 1 --senses 1 --related_min 32
+# + 4 related pages per window (found by the words in the dossier so far)
+related  | thkmem | --hard_feature --words --cache --cache_keep 8 --doc_hist 1024 --cache_orders 2,3,4,6,8,12 --inject 3,4 --inject_mode gate --gate_pos 1 --out_mix 1 --senses 1 --related_min 32 --related 4 --related_bytes 512
+# the SHORTCUT on purpose: company and city pages list their members
+closure  | thkclo | --hard_feature --words --cache --cache_keep 8 --doc_hist 1024 --cache_orders 2,3,4,6,8,12 --inject 3,4 --inject_mode gate --gate_pos 1 --out_mix 1 --senses 1 --related_min 32 --related 4 --related_bytes 512 --lib_path data/think/memory_closure_lib.pt
+# the intention head on top (it learns which KIND of word comes: a city, a country)
+intent   | thkmem | --hard_feature --words --cache --cache_keep 8 --doc_hist 1024 --cache_orders 2,3,4,6,8,12 --inject 3,4 --inject_mode gate --gate_pos 1 --out_mix 1 --senses 1 --related_min 32 --related 4 --related_bytes 512 --intent 0.1

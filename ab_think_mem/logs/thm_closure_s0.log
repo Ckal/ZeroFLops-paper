@@ -1,0 +1,25 @@
+data: 13,047,050 train bytes, 1,392,037 val bytes
+hard model loaded from runs\ab_thkclo_hard.pt
+link graph: 13,600 titles lead to an article that can be offered (0 redirect pages followed)
+related articles: 13,600 of 13,600 articles can be offered (>= 32 bytes); 12,436 different words in their own columns
+link graph: 13,600 titles lead to an article that can be offered (0 redirect pages followed)
+related articles: 13,600 of 13,600 articles can be offered (>= 32 bytes); 12,436 different words in their own columns
+library data\think\memory_closure_lib.pt: 13,600 articles, 1,503,757 bytes | related: 4 x 512 bytes
+hard model: experts ['ngram_o2', 'ngram', 'ngram_long', 'word', 'cache', 'rcache'] | 2,680,256 table entries | 0s -> runs\ab_thkclo_hard.pt
+document memory: looks back 1024 bytes | cache contexts [2, 3, 4, 6, 8, 12]
+foreign tables: counted from other text than the training text (no leave-one-out)
+transformer: 3.83M params | mode alone | hard input True | distill off
+--wd_skip_1d: 2,610 weights without decay
+--ema 0.999: validation, the best model and the final scores use averaged weights
+step      0 |       2s | train nan | val BPC 8.1046  * saved
+step   1000 |      44s | train 0.5588 | val BPC 0.2888 | 0.1h left  * saved
+step   2000 |      86s | train 0.2995 | val BPC 0.2838 | 0.1h left  * saved
+step   3000 |     128s | train 0.2922 | val BPC 0.2822 | 0.1h left  * saved
+step   4000 |     170s | train 0.2879 | val BPC 0.2807 | 0.0h left  * saved
+step   5000 |     212s | train 0.2843 | val BPC 0.2800 | 0.0h left  * saved
+step   6000 |     253s | train 0.2814 | val BPC 0.2798 | 0.0h left  * saved
+step   7000 |     295s | train 0.2785 | val BPC 0.2798 | 0.0h left
+step   8000 |     337s | train 0.2772 | val BPC 0.2797  * saved
+best val BPC 0.2797 at step 8000 -> runs\thm_closure_s0_best.pt
+log -> runs\thm_closure_s0.csv
+final: best model, val BPC 0.2820 (256 windows) | with at least 128 bytes of context: 0.2755 | next byte right 92.2% | first letters of words 1.053, other bytes 0.143

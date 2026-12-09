@@ -1,0 +1,8 @@
+name,seed,tables,options,best_val,best_step,minutes,first_letters
+base,0,thmem,"--hard_feature --words --cache --cache_keep 8 --doc_hist 1024 --cache_orders 2,3,4,6,8,12 --inject 3,4 --inject_mode gate --gate_pos 1 --out_mix 1 --senses 1 --related_min 64",0.3083,8000,5,1.213
+base,1,thmem,"--hard_feature --words --cache --cache_keep 8 --doc_hist 1024 --cache_orders 2,3,4,6,8,12 --inject 3,4 --inject_mode gate --gate_pos 1 --out_mix 1 --senses 1 --related_min 64",0.3075,8000,6,1.208
+alone,0,-,,0.4061,6000,2,1.318
+related,0,thmem,"--hard_feature --words --cache --cache_keep 8 --doc_hist 1024 --cache_orders 2,3,4,6,8,12 --inject 3,4 --inject_mode gate --gate_pos 1 --out_mix 1 --senses 1 --related_min 64 --related 2 --related_bytes 1024",0.3003,8000,8,1.173
+related,1,thmem,"--hard_feature --words --cache --cache_keep 8 --doc_hist 1024 --cache_orders 2,3,4,6,8,12 --inject 3,4 --inject_mode gate --gate_pos 1 --out_mix 1 --senses 1 --related_min 64 --related 2 --related_bytes 1024",0.2991,8000,8,1.168
+related4,0,thmem,"--hard_feature --words --cache --cache_keep 8 --doc_hist 1024 --cache_orders 2,3,4,6,8,12 --inject 3,4 --inject_mode gate --gate_pos 1 --out_mix 1 --senses 1 --related_min 64 --related 4 --related_bytes 1024",0.3010,8000,8,1.183
+related4,1,thmem,"--hard_feature --words --cache --cache_keep 8 --doc_hist 1024 --cache_orders 2,3,4,6,8,12 --inject 3,4 --inject_mode gate --gate_pos 1 --out_mix 1 --senses 1 --related_min 64 --related 4 --related_bytes 1024",0.3004,8000,9,1.177
