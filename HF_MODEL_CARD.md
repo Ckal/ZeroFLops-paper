@@ -84,6 +84,7 @@ countries. A fact lives only in the memory; answering it takes two hops
 
 | file | what it is | size | sha256 |
 |---|---|---|---|
+| `twohop/th2_alone_s0_best.pt` | two-hop model with **no memory and no tables** — the baseline the others are measured against (val 0.4062) | 14 MB | `d036552df25048af5fb3c6a09461b9f9b54f146bf0aef80addb0e2005a81bd22` |
 | `twohop/th2_base_s0_best.pt` | two-hop model, no related-article library | 15 MB | `7c25607202ca2d7aa6fc9f40995646368463940f4fd56232f3479563bdb7f89e` |
 | `twohop/th2_related_s0_best.pt` | two-hop model **with** the related-article library | 15 MB | `b927ef86eae340ac494c0c08995a1e95d94f483c2705cf1856c93677c58d98d0` |
 | `twohop/th2_related4_s0_best.pt` | two-hop model with 4 related articles per entity | 15 MB | `2e662224caa05aab847d0342dbd43e074df85c14a1f11dcce9c60e3d44148ab2` |
