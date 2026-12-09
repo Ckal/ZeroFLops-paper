@@ -10,7 +10,7 @@ A 27M-parameter byte model with a counted memory has a small, causal workspace o
 - **Causal role:** removing it in layers 2-7 costs first letters of words +0.075 bits per byte and copyable bytes only +0.025. Random directions that take away the same amount cost about 0.00.
 - **The memory creates the split:** in two memory-free models of 39M and 86M parameters, removal hurts copyable bytes and first letters equally (+0.157/+0.158 and +0.056/+0.056).
 - **Training moves work into the memory:** over gold's 800k steps the memory's share of the middle-layer workspace rises from 6% to 16%, while the workspace shrinks from 10.8% to 4.0% of the variance.
-- **Two hops:** facts that exist only in the memory are used for one hop (90% right); two hops failed at first because the retrieval missed the right page, not because of the transformer.
+- **Two hops:** facts that exist only in the memory are used for one hop (92.5% right); two hops failed at first because the retrieval missed the right page, not because of the transformer — fixing the retrieval took the two-hop answer from 12.3% to 89.8%.
 
 Limits: one model family, 24,576 bytes per measurement, byte kinds as a stand-in for tasks, and J-vectors that are bytes rather than words.
 
@@ -122,9 +122,33 @@ A small model answers questions about people it never read about, using facts th
 
 Answer fully right (every byte the model's first choice), 600 questions per kind; chance for a country is 1.7%. Validation is the mean of two seeds, except no memory.
 
-- **One hop works only through the memory:** 0% without it, up to 90% with it.
-- **Two hops were blocked by retrieval, not by the transformer.** The lookup put the right city page among the top 4 articles only 12% of the time, the same 12% as the answers. Too many made-up names shared the same hashed word slots. After giving every library word its own slot, the city page is found 83% (top 2) and 96% (top 4) of the time; the rerun is pending.
-- **A hop in the weights.** The tables-only model gets 40% on h2b although the facts are only in the memory: cities are shared between training and test people, so it learned city to country in its own weights. Hop one comes from the memory, hop two from the weights.
+The rerun with the fixed retrieval (`ab_twohop2`, prefix `th2`, every library word
+in its own slot) is the one published on Hugging Face
+(`Chris4K/zeroflops-enwik8-lm`, `twohop/`). It is the same world, the same
+architecture and the same 8,000 steps, with the hashed-word-slot collision
+fixed; the first table above is the *pre-fix* run.
+
+| Model (rerun, `th2`) | h1 | h2 | h2b | Validation bits per byte |
+| --- | --- | --- | --- | --- |
+| No memory (`th2_alone`) | 0.0% | 1.7% | 2.7% | 0.4062 |
+| Tables (`th2_base`) | 66.7% | 1.3% | 23.8% | 0.3079 |
+| Tables + 2 related articles (`th2_related`) | 92.5% | 84.5% | 85.2% | 0.2950 |
+| Tables + 4 related articles (`th2_related4`) | 91.3% | 89.8% | 92.7% | 0.2945 |
+
+Same protocol: answer fully right, 600 questions per kind, chance for a country
+is 1.7%; validation is the mean of two seeds, except the no-memory model.
+
+- **One hop works only through the memory:** 0% without it, up to 92.5% with it.
+- **The retrieval fix moved the two-hop result from 12.3% to 89.8%.** Before
+  the fix the lookup put the right city page among the top 4 articles only 12%
+  of the time, and the answers matched that 12% — the two hops were blocked by
+  retrieval, not by the transformer. Giving every library word its own slot
+  raised the city page to 83% (top 2) and 96% (top 4), and the rerun answers
+  the two-hop question 89.8% of the time.
+- **A hop in the weights.** The tables-only model gets 23.8% on h2b although
+  the facts are only in the memory: cities are shared between training and test
+  people, so it learned city to country in its own weights. Hop one comes from
+  the memory, hop two mostly from the weights once the retrieval works.
 
 ## 8 Limits and corrections
 
@@ -147,7 +171,7 @@ Corrections made during this work:
 
 The next measurements decide the next architecture change: is the hop-1 answer already in the workspace before the model needs it?
 
-- [ ] Rerun two-hop with the improved retrieval (`ab.py twohop.txt --folder ab_twohop2 --prefix th2`).
+- [x] Rerun two-hop with the improved retrieval (`ab.py twohop.txt --folder ab_twohop2 --prefix th2`) — done; the rerun is in `ab_twohop2/results.md` and published as `twohop/` on Hugging Face.
 - [ ] Probe the workspace on h2 questions: is the city readable in layers 2-6 before the country is written? Yes means only a second lookup is missing; no means the intention head should put it there first.
 - [ ] Workspace-addressed memory: let the workspace's content select the next lookup (city to country), fed back through a gate.
 - [ ] Birth of the workspace: run workspace.py on the r14 base snapshots (every 2,000 steps).
